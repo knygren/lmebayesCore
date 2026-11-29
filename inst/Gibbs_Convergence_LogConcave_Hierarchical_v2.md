@@ -69,7 +69,18 @@ and assume $`P_0\succ0`$. When $`\Lambda`$ is singular the prior on $`\gamma`$ i
 
 **Assumption FD (full-rank population design).** $`\sum_iH_i^\top\Psi_i^{-1}H_i\succ0`$. Equivalently, the stacked matrix $`H=(H_1^\top,\dots,H_J^\top)^\top\in\mathbb R^{Jq\times p}`$ has full column rank $`p`$: since $`v^\top\sum_iH_i^\top\Psi_i^{-1}H_iv=\sum_i\|\Psi_i^{-1/2}H_iv\|^2`$, it vanishes only if $`H_iv=0`$ for every $`i`$.
 
-PP needs nothing about the design, and with it every result of the paper is available. FD is what allows a flat or improper prior: combined with strong LB (§2.5, remark 2), for example through a proper ridge model, it keeps the posterior proper and the rate below one when $`\Lambda=0`$ (Lemmas 2.11 and 4.7). FD concerns the population design $`H_i`$, which maps $`\gamma`$ to the mean of $`\beta_i`$. It is distinct from the within-group design $`x_{ij}`$, whose full rank is what makes the ridge curvature $`C_i^Q`$ positive definite for a GLM (Lemma 2.11).
+**Assumption ML (identified groups that determine the population parameters).** Let $`\mathcal G\subseteq\{1,\dots,J\}`$ be the **identified groups**: those whose log-likelihood $`\ell_i`$ has a unique, finite maximizer $`\tilde\beta_i`$, the conditional maximum likelihood estimate of $`\beta_i`$. Assume:
+
+**(a)** each $`\ell_i`$ with $`i\in\mathcal G`$ is twice continuously differentiable with $`-\nabla^2\ell_i(\beta_i)\succ0`$ for every $`\beta_i`$;
+
+**(b)** the population design restricted to the identified groups has full rank:
+```math
+\sum_{i\in\mathcal G}H_i^\top\Psi_i^{-1}H_i\succ0 .
+```
+
+Part (b) says that the identified groups alone determine $`\gamma`$: the conditional mode of $`\gamma`$ given their estimates, $`\tilde\gamma_{\mathcal G}=\bigl(\sum_{i\in\mathcal G}H_i^\top\Psi_i^{-1}H_i\bigr)^{-1}\sum_{i\in\mathcal G}H_i^\top\Psi_i^{-1}\tilde\beta_i`$ under a flat prior, exists and is unique. Equivalently, the stacked matrix of the $`H_i`$ with $`i\in\mathcal G`$ has full column rank $`p`$. ML implies FD. For a concave $`\ell_i`$, a unique finite maximizer exists exactly when $`\ell_i(\beta_i)\to-\infty`$ as $`\|\beta_i\|\to\infty`$. For a GLM, a group is identified when its within-group design $`(x_{ij})_j`$ has full rank $`q`$ and the data do not push the estimate to infinity: no separation for the logit model, and not all counts zero for the Poisson model. Part (a) then holds automatically for that group, since $`-\nabla^2\ell_i(\beta_i)=\sum_jw_{ij}(\beta_i)x_{ij}x_{ij}^\top`$ with positive weights. Groups outside $`\mathcal G`$ need no condition.
+
+PP needs nothing about the design, and with it every result of the paper is available. FD is what allows a flat or improper prior: combined with strong LB (§2.5, remark 2), for example through a proper ridge model, it keeps the posterior proper and the rate below one when $`\Lambda=0`$ (Lemmas 2.11 and 4.7). ML is the flat-prior route for the original model: it makes the posterior proper and the joint mode exist, and the ridge centred at that mode then keeps the rate below one (Lemma 2.13). FD concerns the population design $`H_i`$, which maps $`\gamma`$ to the mean of $`\beta_i`$. It is distinct from the within-group design $`x_{ij}`$, whose full rank is what makes the ridge curvature $`C_i^Q`$ positive definite for a GLM (Lemma 2.11).
 
 **Notation for group effects.** $`\beta=(\beta_1,\dots,\beta_J)`$ denotes the collection of all group effects. A function with subscript $`i`$, such as $`\ell_i`$ or $`f_i(\cdot\mid\gamma)`$, is a function of group $`i`$'s effect $`\beta_i\in\mathbb R^q`$ alone, and its argument is written $`\beta_i`$. Each $`\ell_i(\beta_i)=\log p(y_i\mid\beta_i)`$ depends on group $`i`$'s own data $`y_i`$, for example $`\sum_j\log p(y_{ij}\mid x_{ij}^\top\beta_i)`$ in a GLM, which is why the curvature bounds below carry the index $`i`$.
 
@@ -101,7 +112,7 @@ The **ridge-modified model** is the model of §2.1 with each $`\ell_i`$ replaced
 
 1. **The original model is the case $`\omega=0`$.** Then $`\ell_i^0=\ell_i`$, the reference points play no role, and $`\pi^0=\pi`$ is the true posterior.
 2. **$`\ell_i^\omega`$ is a working log-likelihood, not a model for the data.** It is used only to build the sampler. The distance between $`\pi^\omega_\gamma`$ and the true marginal posterior $`\pi_\gamma`$ is treated in §5.
-3. **The reference points are fixed before sampling.** Natural deterministic choices are the $`\beta`$-components of the joint mode, as computed by iterated conditional modes, or the conditional modes given $`H_i\gamma^\star`$; with the first choice, the joint mode of the original model is also that of the ridge model (§4.3). When $`\ell_i`$ is concave (Assumption LC, §2.5), $`C_i^Q\succeq0`$; points where $`\ell_i`$ is twice differentiable exist almost everywhere, by Aleksandrov's theorem (Evans and Gariepy 2015, §6.4).
+3. **The reference points are fixed before sampling.** Natural deterministic choices are the $`\beta`$-components of the joint mode of the original model, which exists under PP or ML (Lemma 2.13), as computed by iterated conditional modes; this is the mode-centred ridge model of Definition 2.12, or the conditional modes given $`H_i\gamma^\star`$; with the first choice, the joint mode of the original model is also that of the ridge model (§4.3). When $`\ell_i`$ is concave (Assumption LC, §2.5), $`C_i^Q\succeq0`$; points where $`\ell_i`$ is twice differentiable exist almost everywhere, by Aleksandrov's theorem (Evans and Gariepy 2015, §6.4).
 4. **The ridge preserves the score at the reference points.** Since $`\nabla T_{m_i}(m_i)=\nabla\ell_i(m_i)`$, the gradient of $`\ell_i^\omega`$ at $`m_i`$ is that of $`\ell_i`$.
 
 ### 2.3 Samplers and total-variation distances
@@ -298,7 +309,27 @@ that is, every direction $`v`$ of $`\gamma`$ is informed either by the prior ($`
 
 The proof is in §A.5. Cases (1) and (2) are the ones used in practice. In the notation of §2.1, case (1) is Assumption PP, and case (2) with a flat prior is strong LB with Assumption FD. For a GLM, $`C_i^Q=\sum_jw_{ij}x_{ij}x_{ij}^\top`$ with positive weights $`w_{ij}`$, so $`C_i^Q\succ0`$ exactly when group $`i`$'s within-group design $`(x_{ij})_j`$ has full rank $`q`$.
 
-**Definition 2.12 (admissible reference set; under LC, LB and Condition R).** With $`\bar\gamma`$ and $`\gamma^\star`$ the mean and mode of $`\pi_\gamma`$,
+**Definition 2.12 (mode-centred ridge model).** Fix $`\Lambda\succeq0`$, and suppose the posterior of the original model with prior precision $`\Lambda`$ is proper and has a unique joint mode $`(\hat\gamma_\Lambda,\hat\beta_\Lambda)`$. For $`\omega\in[0,1]`$, the **mode-centred ridge model** is the ridge-modified model of Definition 2.1 with reference points $`m_i=\hat\beta_{\Lambda,i}`$, the group components of the joint mode. Its reference curvatures are $`C_i^Q(\Lambda)=-\nabla^2\ell_i(\hat\beta_{\Lambda,i})`$, and we write
+```math
+\kappa_Q(\Lambda)=\min_i\lambda_{\min}\bigl(\Psi_i^{1/2}C_i^Q(\Lambda)\Psi_i^{1/2}\bigr).
+```
+The reference points are deterministic functions of the data and the prior, computed before sampling, for example by iterated conditional modes. With $`\omega=0`$ the model is the original one.
+
+**Lemma 2.13 (existence of the mode-centred ridge model, including the flat-prior limit).** Suppose Assumptions LC and ML hold, that each $`\ell_i`$ is twice continuously differentiable, and that each $`\ell_i`$ is bounded above (as every log-likelihood of discrete data is, being the log of a probability). For a GLM, ML means: enough identified groups, with a conditional MLE, to determine the population parameters. Then:
+
+**(1) Existence for every prior, including the flat one.** For every $`\Lambda\succeq0`$, including $`\Lambda=0`$, the posterior of the original model is proper and has a unique joint mode $`(\hat\gamma_\Lambda,\hat\beta_\Lambda)`$. Every component is finite, including $`\hat\beta_{\Lambda,i}`$ for groups outside $`\mathcal G`$, whose own likelihood has no finite maximizer: the Gaussian term $`\phi_q(\beta_i;H_i\gamma,\Psi_i)`$ holds them at a finite point. So the mode-centred ridge model of Definition 2.12 is well defined for every $`\Lambda\succeq0`$ and every $`\omega\in[0,1]`$.
+
+**(2) Continuity as the prior vanishes.** As $`\Lambda\to0`$ through positive semidefinite matrices, $`(\hat\gamma_\Lambda,\hat\beta_\Lambda)\to(\hat\gamma_0,\hat\beta_0)`$, the joint mode under the flat prior, and $`C_i^Q(\Lambda)\to C_i^Q(0)`$ for every $`i`$. So the mode-centred ridge model under a weak prior converges to the mode-centred ridge model under the flat prior.
+
+**(3) A rate bounded away from one.** Let $`\kappa_{\mathcal G}(\Lambda)=\min_{i\in\mathcal G}\lambda_{\min}\bigl(\Psi_i^{1/2}C_i^Q(\Lambda)\Psi_i^{1/2}\bigr)`$, which is positive by ML(a). For every $`\omega\in(0,1]`$, the mode-centred ridge model has curvature floors $`C^\omega_{i,\min}\succeq\omega C_i^Q(\Lambda)`$, positive definite for $`i\in\mathcal G`$, and it satisfies Condition R, with
+```math
+\rho_{\rm hi}\le1-\lambda_{\min}\Bigl(P_0^{-1/2}\Bigl[\Lambda+\frac{\omega\kappa_{\mathcal G}(\Lambda)}{1+\omega\kappa_{\mathcal G}(\Lambda)}\sum_{i\in\mathcal G}H_i^\top\Psi_i^{-1}H_i\Bigr]P_0^{-1/2}\Bigr)<1 .
+```
+$`(\hat\gamma_\Lambda,\hat\beta_\Lambda)`$ is also its joint mode. By part (2), $`\kappa_{\mathcal G}(\Lambda)\ge\tfrac12\kappa_{\mathcal G}(0)>0`$ for $`\Lambda`$ near $`0`$, so the bound stays below one uniformly as the prior vanishes. Outside $`\mathcal G`$, the ridge component is positive definite as well whenever the group's curvature is: for a GLM, $`C_i^Q(\Lambda)=\sum_jw_{ij}(\hat\beta_{\Lambda,i})x_{ij}x_{ij}^\top`$ is evaluated at the finite point $`\hat\beta_{\Lambda,i}`$, so it is positive definite exactly when group $`i`$'s within-group design has full rank, even if the group's own MLE does not exist (separation in a binomial model, or all counts zero in a Poisson model). If every group has $`C_i^Q(\Lambda)\succ0`$, for a GLM whenever every within-group design has full rank, the model satisfies strong LB, and Corollary 4.4 gives the simpler bound $`\rho_{\rm hi}\le1/(1+\omega\kappa_Q(\Lambda))`$.
+
+So with a weak or flat prior, ML gives a mode-centred ridge sampler whose run length stays finite as $`\Lambda\to0`$ (Theorem 3.1 and Section 4), started at a point both models share, and whose bias is measured against a proper true posterior (Section 5). In summary, ML guarantees two things. The joint mode exists, with every group's component finite, identified or not. And every identified group's ridge component $`\omega C_i^Q`$ is positive definite, which alone keeps the rate below one; the other groups add positive-definite ridge components whenever their within-group designs have full rank, whatever their data. The proof is in §A.5.
+
+**Definition 2.14 (admissible reference set; under LC, LB and Condition R).** With $`\bar\gamma`$ and $`\gamma^\star`$ the mean and mode of $`\pi_\gamma`$,
 
 ```math
 \mathcal C=\Bigl\{c\in\mathbb R^p:\ E_{\pi_\gamma}\|\tilde\gamma-c\|^2_{P_0}\le\frac p{1-\rho_{\rm hi}}\Bigr\}=\Bigl\{c:\ \|c-\bar\gamma\|^2_{P_0}\le\frac p{1-\rho_{\rm hi}}-\mathrm{tr}\bigl(P_0\mathrm{Cov}_{\pi_\gamma}\bigr)\Bigr\}.
@@ -321,7 +352,7 @@ E\|\gamma'-\tilde\gamma'\|^2_{P_0}\le\rho_{\rm hi}^2\,\|\gamma-\tilde\gamma\|^2_
 
 If every $`A_i`$ has rank one, which is automatic when $`p=1`$ or $`q=1`$, the contraction holds pathwise: $`\|\gamma'-\tilde\gamma'\|_{P_0}\le\rho_{\rm hi}\|\gamma-\tilde\gamma\|_{P_0}`$.
 
-**(2) Total variation (needs Condition R).** For every fixed start $`\gamma^{(0)}`$, every $`k\ge1`$ and every $`c\in\mathcal C`$ (Definition 2.12),
+**(2) Total variation (needs Condition R).** For every fixed start $`\gamma^{(0)}`$, every $`k\ge1`$ and every $`c\in\mathcal C`$ (Definition 2.14),
 
 ```math
 \bigl\|\mathcal L(\gamma^{(k)})-\pi_\gamma\bigr\|_{TV}\le\frac{\rho_{\rm hi}^{\,k}}{\sqrt{2\pi}}\,D,\qquad D=\|\gamma^{(0)}-c\|_{P_0}+\sqrt{\frac p{1-\rho_{\rm hi}}} .
@@ -370,7 +401,7 @@ flowchart TD
   subgraph S4["§A.4 From contraction to total variation"]
     L9["Lemma A.9<br/>Gaussian smoothing; convexity of TV"]
   end
-  D11["Definition 2.12<br/>admissible set 𝒞"]
+  D11["Definition 2.14<br/>admissible set 𝒞"]
   T1["Theorem 3.1(1)<br/>contraction at rate ρ_hi"]:::thm
   T2["Theorem 3.1(2)<br/>total-variation bound"]:::thm
   LC --> L5
@@ -411,13 +442,13 @@ The proof has five components, each carried out in one place.
 
 **(4) Contraction becomes total variation through the last Gaussian step (§A.4 and §A.6, part (2)).** The chain is coupled with a stationary copy, and the contraction is iterated $`k`$ times. Given everything before the final block-2 draw, both copies are normal with covariance $`P_0^{-1}`$, so their total-variation distance is an explicit function of the distance between their means (Lemma A.9).
 
-**(5) The initial distance to a stationary draw is bounded without knowing $`\pi_\gamma`$ (§A.3).** The admissible set $`\mathcal C`$ (Definition 2.12) is defined by the expected squared distance to a stationary draw. Lemma A.8 shows that the posterior mode, the mean and the segment between them lie in it, using the curvature floor of $`\pi_\gamma`$ (Lemma A.7(2)).
+**(5) The initial distance to a stationary draw is bounded without knowing $`\pi_\gamma`$ (§A.3).** The admissible set $`\mathcal C`$ (Definition 2.14) is defined by the expected squared distance to a stationary draw. Lemma A.8 shows that the posterior mode, the mean and the segment between them lie in it, using the curvature floor of $`\pi_\gamma`$ (Lemma A.7(2)).
 
 ---
 
 ## 4. Corollaries
 
-Each result below states its hypotheses. Assumptions LC and LB are used throughout. Condition R (§2.6) is needed wherever $`1-\rho_{\rm hi}`$ appears; by Lemma 2.11 it holds under a proper prior, under strong LB (for example a proper ridge model), or under a joint condition on both. Two conditions beyond these are each used in one branch: UB in Proposition 4.9(a) and Corollary 4.11, and TD in Proposition 4.9(b). Lemma 4.7 adds Assumption PP, or strong LB with FD, to guarantee that the joint mode exists.
+Each result below states its hypotheses. Assumptions LC and LB are used throughout. Condition R (§2.6) is needed wherever $`1-\rho_{\rm hi}`$ appears; by Lemma 2.11 it holds under a proper prior, under strong LB (for example a proper ridge model), or under a joint condition on both. Two conditions beyond these are each used in one branch: UB in Proposition 4.9(a) and Corollary 4.11, and TD in Proposition 4.9(b). Lemma 4.7 adds Assumption PP, strong LB with FD, or ML (Lemma 2.13), to guarantee that the joint mode exists.
 
 ### 4.1 Starts in the admissible set
 
@@ -458,7 +489,7 @@ flowchart TD
   L7a["Lemma A.7(1)<br/>−∇² log π_γ = P₀ − R(γ)"]
   L7b["Lemma A.7(2)<br/>π_γ is (1−ρ_hi)P₀-strongly log-concave"]
   L8["Lemma A.8<br/>mode, mean and segment lie in 𝒞"]
-  D11["Definition 2.12<br/>admissible set 𝒞"]
+  D11["Definition 2.14<br/>admissible set 𝒞"]
   T2["Theorem 3.1(2)<br/>with c = γ⁽⁰⁾"]:::thm
   C41["Corollary 4.1(2)<br/>start at the mode or mean"]:::thm
   LC --> L5
@@ -567,6 +598,8 @@ No joint mode, ICM tolerance or reference point $`c\in\mathcal C`$ is needed: th
 
 Iterated conditional modes (ICM), which maximizes alternately over $`\gamma`$ and over each $`\beta_i`$, converges to it.
 
+Under Assumption ML instead, with any $`\Lambda\succeq0`$, the joint mode of the original model exists by Lemma 2.13, and it is unique when $`\ell_i`$ is strictly concave for $`i\in\mathcal G`$; the joint posterior need not then be strongly log-concave. ICM still converges to it, because the sublevel sets of $`-\log\pi`$ are bounded (proof of Lemma 2.13) and the result of Tseng (2001) cited in the proof requires only that and the smooth-plus-separable structure.
+
 *Proof.* See Appendix A.7. $`\square`$
 
 In practice ICM stops at a tolerance. Corollaries 4.10 and 4.11 below do not need the exact joint mode: they hold at the point ICM returns, provided the last step is a $`\beta`$-step, so that each $`\hat\beta_i`$ is the exact conditional mode, and they pay for inexactness through the computed residual $`r`$.
@@ -584,7 +617,7 @@ In practice ICM stops at a tolerance. Corollaries 4.10 and 4.11 below do not nee
 1. **The bound is valid but conservative.** Step 2 of its proof (Appendix A.7) is nearly sharp in the worst case: a half-Gaussian attains $`\|\delta\|_K=\sqrt{2/\pi}`$ in one dimension. But that is a density with unbounded skewness. For GLM conditionals the offset is driven by the skewness; to first order, $`\|\delta_i\|_{K}\approx|\varepsilon_i|/2`$ (formal). The a priori bound therefore overstates the gradient by an order of magnitude or more, and through $`D\approx\|g\|_{P_0^{-1}}/(1-\rho_{\rm hi})`$ that error is multiplied by $`1/(1-\rho_{\rm hi})`$.
 2. **Its $`J`$-dependence is real.** When the groups' skews have the same sign, $`\hat\gamma-\gamma^\star`$ is of order one in absolute terms, while the posterior s.d. of $`\gamma`$ shrinks like $`J^{-1/2}`$. So in posterior units the joint mode does drift away from the marginal mode as $`J`$ grows. The cost is only logarithmic in the run length.
 
-**Remark (the ridge sampler and the joint mode).** Since $`\nabla T_{m_i}(m_i)=\nabla\ell_i(m_i)`$, the ridge leaves the log-likelihood gradient unchanged at the centre. If the centres are the $`\beta`$-components of the joint mode of the original model, that point is also the joint mode of the modified model: the $`\gamma`$-equation does not involve the likelihood, and the $`\beta_i`$-equations are unchanged because the gradients agree at the centres. So the ICM point and Proposition 4.8 carry over to the ridge sampler. With the gradient certificate (Lemma 4.5) this requirement is not needed, but the conditional means must then be computed under the modified model.
+**Remark (the ridge sampler and the joint mode).** This is the mode-centred ridge model of Definition 2.12, and the remark is part (3) of Lemma 2.13. Since $`\nabla T_{m_i}(m_i)=\nabla\ell_i(m_i)`$, the ridge leaves the log-likelihood gradient unchanged at the centre. If the centres are the $`\beta`$-components of the joint mode of the original model, that point is also the joint mode of the modified model: the $`\gamma`$-equation does not involve the likelihood, and the $`\beta_i`$-equations are unchanged because the gradients agree at the centres. So the ICM point and Proposition 4.8 carry over to the ridge sampler. With the gradient certificate (Lemma 4.5) this requirement is not needed, but the conditional means must then be computed under the modified model.
 
 The bound of Proposition 4.8 uses only strong log-concavity of each group's conditional, so it allows the worst case, a half-Gaussian, in every group. The next result sharpens the per-group offsets using the shape of the conditional: the range of its curvature, or a bound on its third derivative. It still needs no integrals, and it is the recommended a priori route in Procedure 4.13.
 
@@ -650,7 +683,7 @@ flowchart TD
   LB["Assumption LB<br/>curvature floor C_i,min"]:::asm
   CR["Condition R<br/>ρ_hi < 1"]:::asm
   TD["Assumption TD<br/>bounded third derivative"]:::opt
-  JM["PP, or strong LB with FD<br/>(proper prior, or positive floors and full-rank design)"]:::opt
+  JM["PP, strong LB with FD, or ML<br/>(proper prior; positive floors and full-rank design; enough groups with an MLE)"]:::opt
   LA5["Lemma A.5<br/>conditionals K_i^lo-strongly log-concave"]
   P48["Proposition 4.8, step 2<br/>b_i = √q"]
   P49b["Proposition 4.9(b)<br/>b_i from the third derivative"]
@@ -703,7 +736,7 @@ flowchart TD
   LB["Assumption LB<br/>curvature floor C_i,min"]:::asm
   CR["Condition R<br/>ρ_hi < 1"]:::asm
   TD["Assumption TD<br/>bounded third derivative"]:::opt
-  JM["PP, or strong LB with FD<br/>(proper prior, or positive floors and full-rank design)"]:::opt
+  JM["PP, strong LB with FD, or ML<br/>(proper prior; positive floors and full-rank design; enough groups with an MLE)"]:::opt
   LA5["Lemma A.5<br/>conditionals K_i^lo-strongly log-concave"]
   P48["Proposition 4.8, step 2<br/>b_i = √q"]
   P49b["Proposition 4.9(b)<br/>b_i from the third derivative"]
@@ -837,7 +870,7 @@ The exact gradient at the ICM point has $`\|g\|_{P_0^{-1}}=0.047`$ (and $`0.060`
 
 ## 5. Distance to the true posterior
 
-This section bounds the second and third distances of §2.3. Only Assumption LC is used for the original likelihoods, together with the moment conditions stated in each result. No curvature bound on $`\ell_i`$ is needed, because the modified model gets its floor from the ridge.
+This section bounds the second and third distances of §2.3. These compare the ridge posterior with the true posterior $`\pi`$, which must therefore be proper: under Assumption PP, or under ML with any prior (Lemma 2.13). Only Assumption LC is used for the original likelihoods, together with the moment conditions stated in each result. No curvature bound on $`\ell_i`$ is needed, because the modified model gets its floor from the ridge.
 
 Let $`d_i=T_{m_i}-\ell_i`$ and $`S(\beta)=\sum_id_i(\beta_i)`$. Then exactly
 
@@ -869,7 +902,7 @@ Let $`d_i=T_{m_i}-\ell_i`$ and $`S(\beta)=\sum_id_i(\beta_i)`$. Then exactly
 
 *Proof.* Write the distance as $`\tfrac12E_\pi|e^{\omega(S-c)}-1|`$ with $`c=\omega^{-1}\log E_\pi e^{\omega S}\ge E_\pi S`$. Use $`|e^x-1|\le|x|e^{x^+}`$, then Cauchy–Schwarz for (a). For (b), use $`\omega(S-c)\le\omega\Delta`$ and $`e^x\le1+x+\tfrac12x^2e^{x^+}`$. $`\square`$
 
-**Theorem 5.3 (end-to-end bound; LC only).** Suppose the $`\ell_i`$ satisfy Assumption LC, and that $`\rho^{\rm G}(\omega C^Q)<1`$, which holds when $`\Lambda\succ0`$ or every $`C_i^Q\succ0`$ (Corollaries 4.2 and 4.4); this is Condition R for the modified model. For the sampler targeting $`\pi^\omega`$, with exact block-1 draws and a start in the admissible set of the modified model,
+**Theorem 5.3 (end-to-end bound; LC only).** Suppose the $`\ell_i`$ satisfy Assumption LC, that the true posterior is proper (for example under PP, or under ML by Lemma 2.13), and that $`\rho^{\rm G}(\omega C^Q)<1`$, which holds when $`\Lambda\succ0`$ or every $`C_i^Q\succ0`$ (Corollaries 4.2 and 4.4); this is Condition R for the modified model. For the sampler targeting $`\pi^\omega`$, with exact block-1 draws and a start in the admissible set of the modified model,
 
 ```math
 \bigl\|\mathcal L^\omega(\gamma^{(k)})-\pi_\gamma\bigr\|_{TV}\le\rho^{\rm G}(\omega C^Q)^{\,k}\sqrt{\frac p{2\pi\bigl(1-\rho^{\rm G}(\omega C^Q)\bigr)}}+\|\pi_\gamma-\pi^\omega_\gamma\|_{TV}.
@@ -953,7 +986,7 @@ for the Gaussian model with precisions $`C_{\min}`$ and a matched start. It woul
 
 ## Appendix A. Supporting lemmas and proofs
 
-The lemmas are ordered so that each uses only earlier ones; the one exception, a forward reference in the proof of Lemma A.3 to the differentiation argument of Lemma A.7, is to a step that uses no other lemma. §A.1 collects general facts about strongly log-concave densities (Definition 2.6). Their hypotheses are in their statements, and they use none of Assumptions LC, LB and UB. §A.2 applies them to the block-1 conditionals, §A.3 to the marginal posterior of $`\gamma`$, and §A.4 gives the two tools that turn a contraction into total-variation and $`L^2`$ statements. §A.5 proves Lemmas 2.8, 2.9 and 2.11. §A.6 proves Theorem 3.1, §A.7 proves the results stated in Section 4, and §A.8 collects two further starting-value results, a sharpening of Proposition 4.8 under UB and Proposition A.11 on random starts; neither is needed for the run-length procedure. External results are named with exact theorem numbers and their hypotheses are checked; everything else is proved here. Appendix C lists the sources, and Appendix D states them in full.
+The lemmas are ordered so that each uses only earlier ones; the one exception, a forward reference in the proof of Lemma A.3 to the differentiation argument of Lemma A.7, is to a step that uses no other lemma. §A.1 collects general facts about strongly log-concave densities (Definition 2.6). Their hypotheses are in their statements, and they use none of Assumptions LC, LB and UB. §A.2 applies them to the block-1 conditionals, §A.3 to the marginal posterior of $`\gamma`$, and §A.4 gives the two tools that turn a contraction into total-variation and $`L^2`$ statements. §A.5 proves Lemmas 2.8, 2.9, 2.11 and 2.12. §A.6 proves Theorem 3.1, §A.7 proves the results stated in Section 4, and §A.8 collects two further starting-value results, a sharpening of Proposition 4.8 under UB and Proposition A.11 on random starts; neither is needed for the run-length procedure. External results are named with exact theorem numbers and their hypotheses are checked; everything else is proved here. Appendix C lists the sources, and Appendix D states them in full.
 
 ### A.1 Strongly log-concave densities
 
@@ -1076,7 +1109,7 @@ Moreover, total variation is jointly convex: for Markov kernels $`P_z,Q_z`$ and 
 
 *(The numbering in the published version, J. Funct. Anal., DOI 10.1016/j.jfa.2008.11.001, has not been checked here and may differ.)* $`\square`$
 
-### A.5 Proofs of Lemmas 2.8, 2.9 and 2.11
+### A.5 Proofs of Lemmas 2.8, 2.9, 2.11 and 2.12
 
 *Proof of Lemma 2.8.* Let $`f=-\ell_i`$ and $`q(\beta_i)=\tfrac12\beta_i^\top C_{i,\max}\beta_i`$, so that $`f`$ and $`h=q-f`$ are convex.
 
@@ -1099,6 +1132,16 @@ v^\top(P_0-S)v=v^\top\Lambda v+\sum_iw_i^\top M_i(I+M_i)^{-1}w_i .
 ```
 
 Every term is non-negative. The first vanishes exactly when $`\Lambda v=0`$, since $`\Lambda\succeq0`$. The $`i`$-th term vanishes exactly when $`M_iw_i=0`$, since $`M_i(I+M_i)^{-1}`$ is positive semidefinite with the same kernel as $`M_i`$; and $`M_iw_i=\Psi_i^{1/2}C_{i,\min}H_iv`$, so this is $`C_{i,\min}H_iv=0`$. Hence $`P_0-S\succ0`$ exactly when no $`v\ne0`$ lies in $`\ker\Lambda`$ and in every $`\ker(C_{i,\min}H_i)`$. For case (1), $`\ker\Lambda=\{0\}`$. For case (2), $`\ker(C_{i,\min}H_i)=\ker H_i`$, and $`\ker\Lambda\cap\bigcap_i\ker H_i=\ker P_0=\{0\}`$ because $`P_0\succ0`$. The bounds quoted in (1) and (2) are Corollaries 4.2 and 4.4. $`\square`$
+
+*Proof of Lemma 2.13.* *Part (1).* Fix $`\Lambda\succeq0`$. Up to a constant,
+```math
+F(\gamma,\beta)=-\log\pi(\gamma,\beta)=\tfrac12(\gamma-\mu_\gamma)^\top\Lambda(\gamma-\mu_\gamma)+\tfrac12\sum_i(\beta_i-H_i\gamma)^\top\Psi_i^{-1}(\beta_i-H_i\gamma)-\sum_i\ell_i(\beta_i),
+```
+which is convex and finite by LC. Every term is bounded below, since $`\Lambda\succeq0`$ and each $`\ell_i`$ is bounded above. *Bounded sublevel sets.* Suppose $`F`$ stays bounded along a sequence $`(\gamma_n,\beta_n)`$. Then every term stays bounded. For $`i\in\mathcal G`$, $`-\ell_i(\beta_{i,n})`$ bounded forces $`\beta_{i,n}`$ bounded, because $`\ell_i\to-\infty`$ at infinity. The Gaussian terms then force $`H_i\gamma_n`$ bounded for every $`i\in\mathcal G`$, hence $`\gamma_n`$ bounded by ML. Finally, for $`i\notin\mathcal G`$, $`\beta_{i,n}-H_i\gamma_n`$ is bounded, so $`\beta_{i,n}`$ is bounded. So the sublevel sets of $`F`$ are bounded. A convex function with bounded sublevel sets grows at least linearly at infinity, so $`e^{-F}`$ is integrable and the posterior is proper; and $`F`$, being continuous, attains its minimum, which is a joint mode. *Uniqueness.* If $`F`$ were affine along a segment in direction $`(u,v)\ne0`$, each convex term would be affine along it. The Gaussian terms force $`u^\top\Lambda u=0`$ and $`v_i=H_iu`$ for every $`i`$. Strict concavity of $`\ell_i`$ for $`i\in\mathcal G`$, from ML(a), forces $`v_i=0`$ for $`i\in\mathcal G`$, so $`H_iu=0`$ for every $`i\in\mathcal G`$, so $`u=0`$ by ML, and then every $`v_i=H_iu=0`$, a contradiction. So $`F`$ is strictly convex and its minimizer is unique. Write $`F_\Lambda`$ for $`F`$ with prior precision $`\Lambda`$; the argument used only $`\Lambda\succeq0`$, so it holds for every such $`\Lambda`$. The minimizer is a point of $`\mathbb R^p\times\mathbb R^{Jq}`$, so every component of the joint mode is finite, including those of groups outside $`\mathcal G`$.
+
+*Part (2).* Let $`x=(\gamma,\beta)`$, let $`x_\Lambda`$ minimize $`F_\Lambda`$, and note $`F_\Lambda=F_0+\tfrac12(\gamma-\mu_\gamma)^\top\Lambda(\gamma-\mu_\gamma)\ge F_0`$. Then $`F_0(x_\Lambda)\le F_\Lambda(x_\Lambda)\le F_\Lambda(x_0)=F_0(x_0)+\tfrac12(\hat\gamma_0-\mu_\gamma)^\top\Lambda(\hat\gamma_0-\mu_\gamma)`$, and the last term tends to $`0`$. So for $`\Lambda`$ near $`0`$ the points $`x_\Lambda`$ lie in the bounded sublevel set $`\{F_0\le F_0(x_0)+1\}`$, and every limit point $`x^\ast`$ satisfies $`F_0(x^\ast)\le F_0(x_0)`$ by continuity of $`F_0`$. By uniqueness, $`x^\ast=x_0`$; so $`x_\Lambda\to x_0`$. Continuity of $`\nabla^2\ell_i`$ gives $`C_i^Q(\Lambda)\to C_i^Q(0)`$, and the smallest eigenvalue is continuous, which gives $`\kappa_Q(\Lambda)\to\kappa_Q(0)`$.
+
+*Part (3).* By Lemma 2.9, $`\ell_i^\omega`$ has the floor $`C^\omega_{i,\min}=(1-\omega)\cdot0+\omega C_i^Q(\Lambda)`$, positive definite for $`i\in\mathcal G`$ by ML(a). In the proof of Lemma 2.11, $`P_0-S=\Lambda+\sum_iA_i^\top\Psi_i^{1/2}M_i(I+M_i)^{-1}\Psi_i^{1/2}A_i`$ with $`M_i=\Psi_i^{1/2}C^\omega_{i,\min}\Psi_i^{1/2}`$. Every term is positive semidefinite. For $`i\in\mathcal G`$, $`M_i\succeq\omega\kappa_{\mathcal G}I`$, and $`m\mapsto m/(1+m)`$ is increasing, so $`M_i(I+M_i)^{-1}\succeq c\,I`$ with $`c=\omega\kappa_{\mathcal G}/(1+\omega\kappa_{\mathcal G})`$, and the $`i`$-th term is at least $`c\,A_i^\top\Psi_iA_i=c\,H_i^\top\Psi_i^{-1}H_i`$. Dropping the other groups, $`P_0-S\succeq\Lambda+c\sum_{i\in\mathcal G}H_i^\top\Psi_i^{-1}H_i`$, which is positive definite by ML(b). Since $`\rho_{\rm hi}=\lambda_{\max}(\tilde A)=1-\lambda_{\min}\bigl(P_0^{-1/2}(P_0-S)P_0^{-1/2}\bigr)`$, this gives the displayed bound, which is below one, so Condition R holds. *Joint mode.* The ridge-modified likelihoods are concave and bounded above, and $`\ell_i^\omega`$ is strongly concave for $`i\in\mathcal G`$, so the argument of part (1), applied to the ridge model with the same set $`\mathcal G`$, shows that its joint posterior has a unique mode, which is its unique stationary point. At $`(\hat\gamma_\Lambda,\hat\beta_\Lambda)`$ the $`\gamma`$-equation is the same for both models, since it does not involve the likelihood, and $`\nabla\ell_i^\omega(\hat\beta_{\Lambda,i})=\nabla\ell_i(\hat\beta_{\Lambda,i})`$, because $`T_{m_i}`$ has the gradient of $`\ell_i`$ at $`m_i`$. So $`(\hat\gamma_\Lambda,\hat\beta_\Lambda)`$ is stationary for the ridge model, hence its joint mode. *Uniformity and the strong-LB case.* The uniform bound near $`\Lambda=0`$ follows from part (2) and continuity of $`\lambda_{\min}`$. If every $`C_i^Q(\Lambda)\succ0`$, the floors are all positive definite, which is strong LB, and Corollary 4.4 applies with $`\kappa\ge\omega\kappa_Q(\Lambda)`$. $`\square`$
 
 ### A.6 Proof of Theorem 3.1
 
@@ -1228,6 +1271,7 @@ Dropping the last term gives a slightly weaker form, $`E\|\gamma^{(0)}-\bar\gamm
 | result | LC | LB | UB | Condition R | other conditions |
 |---|---|---|---|---|---|
 | Lemma 2.8 (smoothness from UB) | ✓ | — | ✓ | — | — |
+| Lemma 2.13 (existence of the mode-centred ridge model) | ✓ | — | — | (3) gives R for it | ML; $`\ell_i`$ in $`C^2`$ and bounded above |
 | Lemma 2.11 (when Condition R holds) | ✓ | ✓ | — | characterizes it | — |
 | Lemma 2.9 (ridge floor) | ✓ | gives LB for $`\ell^\omega`$ | carried over if assumed | — | $`\ell_i`$ twice differentiable at $`m_i`$ |
 | Lemma A.5 (tilt representation) | ✓ | for the strong convexity | for the Hessian upper bound | — | — |
@@ -1239,7 +1283,7 @@ Dropping the last term gives a slightly weaker form, $`E\|\gamma^{(0)}-\bar\gamm
 | **Theorem 3.1(1)–(3)**: contraction, total variation, $`\rho_\star\le\rho_{\rm hi}`$ | ✓ | ✓ | — | (2), (3) | — |
 | **Theorem 3.1(4)**: $`\rho_\star\ge\rho_{\rm lo}`$ | ✓ | ✓ | ✓ | — | — |
 | Corollaries 4.1–4.6, Lemma 4.5, Proposition 4.8, Proposition 4.12, Proposition A.11 | ✓ | ✓ | — | ✓ (except 4.2–4.4) | — |
-| Lemma 4.7 (joint mode; ICM converges) | ✓ | ✓ | — | — | PP, or strong LB with FD |
+| Lemma 4.7 (joint mode; ICM converges) | ✓ | ✓ | — | — | PP, or strong LB with FD, or ML (Lemma 2.13) |
 | Proposition 4.9(a) at the ICM point | ✓ | ✓ | ✓ | — | — |
 | Sharpening of Proposition 4.8 under UB (Appendix A.8) | ✓ | ✓ | ✓ | ✓ | — |
 | Proposition 4.9(b) at the ICM point | ✓ | ✓ | — | — | TD |
@@ -1298,7 +1342,7 @@ flowchart TD
   L33a["Lemma A.7(1)<br/>Tweedie identities"]
   L33b["Lemma A.7(2)<br/>curvature floor of π_γ"]
   L38["Lemma A.8<br/>mode–mean segment in 𝒞"]
-  D22["Definition 2.12<br/>admissible set 𝒞"]
+  D22["Definition 2.14<br/>admissible set 𝒞"]
   L39["Lemma A.9<br/>Gaussian smoothing; convexity of TV"]
   T1["Theorem 3.1(1)<br/>contraction (diagram above)"]:::thm
   T2["Theorem 3.1(2)<br/>total-variation bound"]:::thm
