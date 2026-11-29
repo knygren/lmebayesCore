@@ -211,6 +211,12 @@ GroupChainsDraw group_chains_draw(const TwoBlockIndexSpec& spec,
   d.eval_compare = out.containsElementNamed("eval_compare")
                        ? as<NumericVector>(out["eval_compare"])
                        : NumericVector(0);
+  d.std_compare = out.containsElementNamed("std_compare")
+                      ? as<NumericVector>(out["std_compare"])
+                      : NumericVector(0);
+  d.std_timing = out.containsElementNamed("std_timing")
+                     ? as<NumericVector>(out["std_timing"])
+                     : NumericVector(0);
   d.iters = as<NumericVector>(out["iters"]);
   d.timing = out.containsElementNamed("timing")
                  ? as<NumericVector>(out["timing"])

@@ -1,19 +1,21 @@
 # Explicit Convergence Bounds for Two-Block Gibbs Samplers in Hierarchical Models with Log-Concave Likelihoods: Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of the lemmas of Section 2)
 
-*Part of a paper split across several files; Sections 1–8 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md). References without an appendix letter point to that file.*
+*Part of a paper split across several files; Sections 1–7 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md).*
 
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–8
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–7
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of the lemmas of Section 2)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4 and Appendix F)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts for Theorem 3.1 and Corollaries 4.7–4.8)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md): Appendices C and D (sources and statements of cited results)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md): Appendix E (families: logit, Poisson, probit, complementary log-log, Gamma)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md): Appendix F (starting values at the ICM point: joint mode, a priori offsets, optional gradient routes)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md): Legacy redundant material
 
 ---
 
 ## Appendix A. Supporting lemmas and proofs
 
-The lemmas are ordered so that each uses only earlier ones; the one exception, a forward reference in the proof of Lemma A.3 to the differentiation argument of Lemma A.7, is to a step that uses no other lemma. §A.1 collects general facts about strongly log-concave densities (Definition 2.6). Their hypotheses are in their statements, and they use none of Assumptions LC, LB and UB. §A.2 applies them to the block-1 conditionals, §A.3 to the marginal posterior of $`\gamma`$, and §A.4 gives the two tools that turn a contraction into total-variation and $`L^2`$ statements. §A.5 proves Lemmas 2.8, 2.9, 2.11 and 2.12. §A.6 proves Theorem 3.1, §A.7 proves the results stated in Section 4, and §A.8 collects two further starting-value results, a sharpening of Proposition 4.8 under UB and Proposition A.11 on random starts; neither is needed for the run-length procedure. External results are named with exact theorem numbers and their hypotheses are checked; everything else is proved here. Appendix C lists the sources, and Appendix D states them in full.
+The lemmas are ordered so that each uses only earlier ones; the one exception, a forward reference in the proof of Lemma A.3 to the differentiation argument of Lemma A.7, is to a step that uses no other lemma. §A.1 collects general facts about strongly log-concave densities (Definition 2.6). Their hypotheses are in their statements, and they use none of Assumptions LC, LB and UB. §A.2 applies them to the block-1 conditionals, §A.3 to the marginal posterior of $`\gamma`$, and §A.4 gives the two tools that turn a contraction into total-variation and $`L^2`$ statements. §A.5 proves Lemmas 2.8, 2.9, 2.11 and 2.12. §A.6 proves Theorem 3.1, §A.7 proves the results stated in Section 4, and §A.8 collects two further starting-value results, a sharpening of Proposition F.2 under UB and Proposition A.11 on random starts; neither is needed for the run-length procedure. External results are named with exact theorem numbers and their hypotheses are checked; everything else is proved here. Appendix C lists the sources, and Appendix D states them in full.
 
 ### A.1 Strongly log-concave densities
 
@@ -188,8 +190,10 @@ which is convex and finite by LC. Every term is bounded below, since $`\Lambda\s
 - Roberts, G. O. and Rosenthal, J. S. (2002). One-shot coupling for certain stochastic recursive sequences. *Stochastic Processes and their Applications* 99(2), 195–208. doi:10.1016/S0304-4149(02)00096-0.
 - Rosenthal, J. S. (1995). Minorization conditions and convergence rates for Markov chain Monte Carlo. *Journal of the American Statistical Association* 90, 558–566.
 - Rockafellar, R. T. (1970). *Convex Analysis*. Princeton University Press, Princeton.
+- Sampford, M. R. (1953). Some inequalities on Mill's ratio and related functions. *Annals of Mathematical Statistics* 24(1), 130–132. doi:10.1214/aoms/1177729093.
 - Saumard, A. and Wellner, J. A. (2014). Log-concavity and strong log-concavity: a review. *Statistics Surveys* 8, 45–114. doi:10.1214/14-SS107.
 - Simon, B. (2011). *Convexity: An Analytic Viewpoint*. Cambridge Tracts in Mathematics 187. Cambridge University Press.
 - Tseng, P. (2001). Convergence of a block coordinate descent method for nondifferentiable minimization. *Journal of Optimization Theory and Applications* 109(3), 475–494.
+- Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). Pareto smoothed importance sampling. *Journal of Machine Learning Research* 25(72), 1–58.
 - Villani, C. (2009). *Optimal Transport: Old and New*. Grundlehren der mathematischen Wissenschaften 338. Springer, Berlin.
 

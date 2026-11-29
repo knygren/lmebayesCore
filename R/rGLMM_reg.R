@@ -103,8 +103,9 @@
 #'   which sets the main-stage sweep count for a start at the joint
 #'   posterior mode (a priori gradient bound with the gradient-certificate
 #'   starting constant; see
-#'   \file{inst/Gibbs_Convergence_LogConcave_Hierarchical_11_21_26.md},
-#'   Proposition 5.6 and Corollary 5.5). When that count is
+#'   \file{inst/Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md},
+#'   Corollaries 4.7 and 4.8 with the offsets of Propositions F.2 and F.3).
+#'   When that count is
 #'   finite and no population component is ING, the pilot is only a timing
 #'   run (about 1\% of \code{n} chains, at least 10, at the same count from
 #'   the mode; its draws are not used by the main stage) and the main stage
@@ -544,7 +545,7 @@ NULL
   }
 
   ## Main-stage sweep count for the ridge model from the joint-mode start
-  ## (Proposition 5.6 with Corollary 5.5).
+  ## (Corollaries 4.6-4.8, Procedure 4.9).
   ridge <- NULL
   if (!is_gaussian && !is.null(tv_tol)) {
     ridge <- .rGLMM_ridge_sweep_bound(
@@ -555,7 +556,8 @@ NULL
       b_mode         = b_start,
       group_levels   = group_levels,
       rwt            = rwt,
-      tv_tol         = tv_tol
+      tv_tol         = tv_tol,
+      icm_residual   = icm$residual
     )
   }
 
@@ -668,14 +670,20 @@ NULL
       } else {
         ""
       }
+      route_txt <- if (identical(ridge$offset_bound, "sqrtq") ||
+                       !is.finite(ridge$g_bar)) {
+        "Cor. 4.7 with Prop. F.2 offsets, ICM start"
+      } else {
+        sprintf("Cor. 4.7/4.8 with Prop. F.3 offsets, ICM start, ||r|| = %.2g",
+                ridge$r_norm)
+      }
       cat(sprintf(
         paste0(
-          "--- %s: ridge bound [Prop. 5.6 / Cor. 5.5, joint-mode start, ",
-          "rwt = %g, main stage]%s:\n",
+          "--- %s: ridge bound [%s, rwt = %g, main stage]%s:\n",
           "    lambda*_ridge = %s, q = %s, sum q_j = %d, G = %.3g, D = %.3g",
           " => m_ridge = %s ---\n\n"
         ),
-        engine_label, ridge$rwt, ing_note, lam_txt, q_txt,
+        engine_label, route_txt, ridge$rwt, ing_note, lam_txt, q_txt,
         as.integer(ridge$sum_q), ridge$G, ridge$D, m_txt
       ))
     }
@@ -1120,7 +1128,8 @@ NULL
       group        = design$group,
       b_mode       = b_mode,
       family       = family,
-      group_levels = group_levels
+      group_levels = group_levels,
+      y            = design$y
     )
     two_block_rate_from_pfamily_list(
       x                 = design$D,
@@ -1137,38 +1146,172 @@ NULL
 
 #' Sweep index from a start at the joint mode of the ridge model
 #'
-#' Proposition 5.6 bounds the gradient of the log marginal posterior of
-#' \eqn{\gamma} at the joint mode, \eqn{G \le \sqrt{\rho \sum_j q_j / (1 - \rho)}};
-#' Lemma 5.4 turns it into the starting constant
-#' \eqn{D = (G + \sqrt{G^2 + 4p}) / (2\sqrt{1 - \rho})}, and Corollary 5.5
-#' gives \eqn{k = \lceil \log(D / z_\tau) / \log(1/\rho) \rceil}
-#' (inst/Gibbs_Convergence_LogConcave_Hierarchical_11_21_26.md). The start
-#' must be the joint mode of the ridge model, which holds when the Taylor
-#' centres are the group effects of that mode. The engine count is
-#' \code{k + 1} because the stored group-effect draw lags one block update.
+#' Corollary 4.7 bounds the gradient of the log marginal posterior of
+#' \eqn{\gamma} at the ICM point by \eqn{\|r\|_{P_0^{-1}} + \bar g}, so
+#' \eqn{G = (\|r\| + \bar g) / \sqrt{1 - \rho}}; with \code{g_bar = NULL}
+#' this is the Proposition F.2 case \eqn{\bar g = \sqrt{\rho \sum_j q_j}},
+#' \eqn{r = 0}. Lemma 4.5 turns \eqn{G} into the starting constant
+#' \eqn{D = (G + \sqrt{G^2 + 4p}) / (2\sqrt{1 - \rho})}, and Corollary 4.6
+#' with Procedure 4.9 gives
+#' \eqn{k = \lceil \log(D / z_\tau) / \log(1/\rho) \rceil}
+#' (inst/Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md). The group
+#' effects of the start must be the conditional modes at its \eqn{\gamma},
+#' and the Taylor centres of the ridge. The engine count is \code{k + 1}
+#' because the stored group-effect draw lags one block update.
 #' @param rho Ridge rate \eqn{\rho^G(\omega C^Q)}.
 #' @param p Dimension of \eqn{\gamma}.
 #' @param sum_q Total group-effect dimension, \eqn{\sum_j q_j}.
 #' @param tau Total-variation tolerance.
+#' @param g_bar Aggregated offset bound of Corollary 4.7 (from
+#'   \code{.rGLMM_icm_offsets}), or \code{NULL} for Proposition F.2.
+#' @param r_norm \eqn{\|r\|_{P_0^{-1}}}, the ICM residual; used with
+#'   \code{g_bar}.
 #' @return \code{list(k, G, D)}; \code{k} is \code{NA} when \code{rho >= 1}.
 #' @noRd
-.rGLMM_k_prop56 <- function(rho, p, sum_q, tau) {
+.rGLMM_k_prop56 <- function(rho, p, sum_q, tau, g_bar = NULL, r_norm = 0) {
   if (!is.finite(rho) || !is.finite(p) || p < 1 || !is.finite(sum_q) ||
       rho >= 1) {
     return(list(k = NA_integer_, G = NA_real_, D = NA_real_))
   }
-  if (rho <= 0) {
+  if (rho <= 0 && is.null(g_bar)) {
     return(list(k = 1L, G = 0, D = sqrt(p)))
   }
-  G <- sqrt(rho * sum_q / (1 - rho))
+  G <- if (is.null(g_bar)) {
+    sqrt(rho * sum_q / (1 - rho))
+  } else {
+    (r_norm + g_bar) / sqrt(1 - rho)
+  }
   D <- (G + sqrt(G^2 + 4 * p)) / (2 * sqrt(1 - rho))
   z <- 2 * stats::qnorm((1 + tau) / 2)
-  k <- if (!is.finite(D) || !is.finite(z) || D <= z) {
+  k <- if (!is.finite(D) || !is.finite(z) || D <= z || rho <= 0) {
     1L
   } else {
     max(1L, as.integer(ceiling(log(D / z) / log(1 / rho))))
   }
   list(k = k, G = G, D = D)
+}
+
+#' Symmetric matrix power through the eigendecomposition
+#' @param M Symmetric positive definite matrix.
+#' @param pow Exponent, e.g. \code{-1/2}.
+#' @return \code{M^pow}.
+#' @noRd
+.rGLMM_sym_pow <- function(M, pow) {
+  e <- eigen(0.5 * (M + t(M)), symmetric = TRUE)
+  e$vectors %*% (pmax(e$values, 0)^pow * t(e$vectors))
+}
+
+#' Bound on the per-trial third derivative in eta, for Proposition F.3(b)
+#'
+#' Logit: \code{sup |p (1 - p) (1 - 2p)| = 1 / (6 sqrt(3))}. Probit:
+#' \code{sup |s'|} with \code{s = lambda (eta + lambda)} and
+#' \code{lambda = phi / Phi}, the per-trial curvature of the success term
+#' (the failure term is its mirror image); \code{s' = lambda - lambda
+#' (eta + lambda) (eta + 2 lambda)}. The maximum is located on a grid and
+#' refined with \code{optimize}.
+#' @param link \code{"logit"} or \code{"probit"}.
+#' @return Positive number.
+#' @noRd
+.rGLMM_td_constant <- function(link) {
+  if (identical(link, "logit")) return(1 / (6 * sqrt(3)))
+  sp <- function(eta) {
+    lam <- exp(stats::dnorm(eta, log = TRUE) - stats::pnorm(eta, log.p = TRUE))
+    abs(lam - lam * (eta + lam) * (eta + 2 * lam))
+  }
+  grid <- seq(-10, 10, by = 0.01)
+  i <- which.max(sp(grid))
+  stats::optimize(sp, grid[i] + c(-0.02, 0.02), maximum = TRUE,
+                  tol = 1e-12)$objective
+}
+
+#' A priori offsets at the ICM point (Proposition F.3, Corollaries 4.7, 4.8)
+#'
+#' Bounds \code{b_j >= ||delta_j||_{K_j^lo}} on the offset between the mean
+#' and the mode of each group's ridge conditional at the ICM population
+#' point, and the aggregate \code{g_bar} of Corollary 4.7. Every group gets
+#' \code{sqrt(q)} (Proposition F.2). Binomial logit and probit also satisfy
+#' UB and TD (Appendix E.1, E.3), and get the curvature-ratio bound of
+#' Proposition F.3(a) and the third-derivative bound of F.3(b); \code{b_j}
+#' is the smallest. Unit prior weights are assumed, as in the ICM and the
+#' sweeps. The floor is \code{rwt C^Q} (the original floor is 0 for these
+#' families with binary data), so \code{K_lo} is the diagonal block of
+#' \code{rate$P22}, and the ridge conditional's Hessian at its mode is
+#' \code{C^Q + Psi^{-1}}. In F.3(b) the constant
+#' \code{L = (1 - rwt) sum_i tbar ||z_i||^2_{K_lo^{-1}} ||z_i||_{A^{-1}}}
+#' satisfies the defining inequality of \code{L_j}, and is no larger than
+#' its displayed bound.
+#' @param rate Ridge rate (\code{two_block_rate} at weights
+#'   \code{rwt * mode_w$weights}).
+#' @param mode_w \code{two_block_mode_weights} result at the same point.
+#' @param design Design list (\code{D}, \code{group}).
+#' @param family Family object.
+#' @param rwt Ridge weight.
+#' @param group_levels Group order of \code{rate}.
+#' @return List with per-group \code{b_sqrt}, \code{b_a}, \code{b_b}
+#'   (\code{NA} when not available), \code{b}, the two aggregations
+#'   \code{g_cs} and \code{g_tri}, and \code{g_bar}, their minimum.
+#' @noRd
+.rGLMM_icm_offsets <- function(rate, mode_w, design, family, rwt,
+                               group_levels) {
+  J <- length(group_levels)
+  p_re <- rate$dims$p_re
+  rho <- rate$lambda_star
+  sharp <- identical(family$family, "binomial") &&
+    family$link %in% c("logit", "probit")
+  wbar <- if (identical(family$link, "logit")) 0.25 else 1
+  tbar <- if (sharp) .rGLMM_td_constant(family$link) else NA_real_
+  P0_ih <- .rGLMM_sym_pow(rate$P11, -0.5)
+  X <- as.matrix(design$D)
+  g_chr <- as.character(design$group)
+  b_sqrt <- rep(sqrt(p_re), J)
+  b_a <- b_b <- rep(NA_real_, J)
+  nrm <- numeric(J)
+  for (j in seq_len(J)) {
+    bc <- (j - 1L) * p_re + seq_len(p_re)
+    K_lo <- rate$P22[bc, bc, drop = FALSE]
+    K_lo_ih <- .rGLMM_sym_pow(K_lo, -0.5)
+    A_t <- -rate$P12[, bc, drop = FALSE]
+    nrm[j] <- sqrt(max(eigen(crossprod(P0_ih %*% A_t %*% K_lo_ih),
+                             symmetric = TRUE, only.values = TRUE)$values, 0))
+    if (!sharp) next
+    C_Q <- unname(mode_w$B_lik[[group_levels[j]]])
+    P_b <- K_lo - rwt * C_Q
+    Z <- X[g_chr == group_levels[j], , drop = FALSE]
+    C_max <- wbar * crossprod(Z)
+    K_hi <- (1 - rwt) * C_max + rwt * C_Q + P_b
+    Mbar <- 0.5 * (K_lo + K_hi)
+    Mbar_ih <- .rGLMM_sym_pow(Mbar, -0.5)
+    theta <- max(eigen(Mbar_ih %*% (0.5 * (K_hi - K_lo)) %*% Mbar_ih,
+                       symmetric = TRUE, only.values = TRUE)$values)
+    cc <- max(eigen(K_lo_ih %*% Mbar %*% K_lo_ih, symmetric = TRUE,
+                    only.values = TRUE)$values)
+    b_a[j] <- theta * sqrt(cc * p_re)
+    A_h <- C_Q + P_b
+    zK <- rowSums((Z %*% solve(K_lo)) * Z)
+    zA <- sqrt(rowSums((Z %*% solve(A_h)) * Z))
+    L <- (1 - rwt) * tbar * sum(zK * zA)
+    b_b[j] <- L * p_re / 2
+  }
+  b <- pmin(b_sqrt, b_a, b_b, na.rm = TRUE)
+  g_cs <- sqrt(rho * sum(b^2))
+  g_tri <- sum(nrm * b)
+  list(b_sqrt = b_sqrt, b_a = b_a, b_b = b_b, b = b,
+       g_cs = g_cs, g_tri = g_tri, g_bar = min(g_cs, g_tri))
+}
+
+#' Norm of the ICM residual in the P0^{-1} metric
+#' @param rate Ridge rate (\code{P11 = P0}, \code{re_names}).
+#' @param residual Named list from \code{.two_block_icm_residual}, or
+#'   \code{NULL}.
+#' @return \code{||r||_{P0^{-1}}}, or 0 when \code{residual} is \code{NULL}.
+#' @noRd
+.rGLMM_residual_norm <- function(rate, residual) {
+  if (is.null(residual)) return(0)
+  r <- unlist(residual[rate$re_names], use.names = FALSE)
+  if (length(r) != nrow(rate$P11)) {
+    stop("ICM residual does not match the dimension of gamma.", call. = FALSE)
+  }
+  sqrt(max(as.numeric(crossprod(r, solve(rate$P11, r))), 0))
 }
 
 #' Chains in the timing run: about 1\% of \code{n}, at least 10, at most \code{n}
@@ -1302,31 +1445,76 @@ NULL
     b_mode,
     group_levels,
     rwt,
-    tv_tol
+    tv_tol,
+    icm_residual = NULL
 ) {
   mode_w <- two_block_mode_weights(
     x            = design$D,
     group        = design$group,
     b_mode       = b_mode,
     family       = family,
-    group_levels = group_levels
+    group_levels = group_levels,
+    y            = design$y
   )
-  rate <- two_block_rate_from_pfamily_list(
-    x                 = design$D,
-    group             = design$group,
-    x_hyper           = design$W,
-    prior_list_block1 = dispprior_list,
-    pfamily_list      = pfamily_list,
-    weights           = rwt * mode_w$weights,
-    family            = family,
-    group_levels      = group_levels,
-    warn_slow         = FALSE
-  )
+  ridge_rate <- function(w) {
+    two_block_rate_from_pfamily_list(
+      x                 = design$D,
+      group             = design$group,
+      x_hyper           = design$W,
+      prior_list_block1 = dispprior_list,
+      pfamily_list      = pfamily_list,
+      weights           = rwt * w,
+      family            = family,
+      group_levels      = group_levels,
+      warn_slow         = FALSE
+    )
+  }
+  rate <- ridge_rate(mode_w$weights)
   rho <- rate$lambda_star
   q <- rate$dims$q
   sum_q <- length(group_levels) * ncol(as.matrix(design$D))
-  b56 <- .rGLMM_k_prop56(rho, q, sum_q, tv_tol)
+  route <- .two_block_offset_bound_method()
+  off <- NULL
+  r_norm <- 0
+  b56 <- if (identical(route, "sqrtq") || !is.finite(rho) || rho >= 1) {
+    .rGLMM_k_prop56(rho, q, sum_q, tv_tol)
+  } else {
+    off <- .rGLMM_icm_offsets(rate, mode_w, design, family, rwt,
+                              group_levels)
+    r_norm <- .rGLMM_residual_norm(rate, icm_residual)
+    .rGLMM_k_prop56(rho, q, sum_q, tv_tol, g_bar = off$g_bar,
+                    r_norm = r_norm)
+  }
   k <- b56$k
+  if (identical(route, "compare") && !is.null(off)) {
+    b_old <- .rGLMM_k_prop56(rho, q, sum_q, tv_tol)
+    n_a <- sum(!is.na(off$b_a) & off$b == off$b_a)
+    n_b <- sum(!is.na(off$b_b) & off$b == off$b_b & off$b != off$b_a,
+               na.rm = TRUE)
+    message(sprintf(
+      paste0("Ridge offsets (lmebayesCore.offset_bound = \"compare\"): ",
+             "sharp k = %s (G = %.4g, D = %.4g); sqrt(q) k = %s ",
+             "(G = %.4g, D = %.4g). ||r|| = %.3g, g_bar = %.4g ",
+             "(Cauchy-Schwarz %.4g, triangle %.4g, sqrt(q) %.4g); ",
+             "offset minimum from F.3(a) in %d and F.3(b) in %d of %d ",
+             "groups; median b = %.3g."),
+      format(k), b56$G, b56$D, format(b_old$k), b_old$G, b_old$D,
+      r_norm, off$g_bar, off$g_cs, off$g_tri, sqrt(rho * sum_q),
+      n_a, n_b, length(off$b), stats::median(off$b)
+    ))
+  }
+  if (!is.null(mode_w$weights_fisher)) {
+    rho_f <- ridge_rate(mode_w$weights_fisher)$lambda_star
+    k_f <- .rGLMM_k_prop56(rho_f, q, sum_q, tv_tol)$k
+    w_rel <- max(abs(mode_w$weights - mode_w$weights_fisher)) /
+      max(abs(mode_w$weights), .Machine$double.xmin)
+    message(sprintf(
+      paste0("Ridge rate floor (lmebayesCore.mode_weights = \"compare\"): ",
+             "observed rho = %.6g, k = %s; Fisher rho = %.6g, k = %s; ",
+             "max relative weight difference %.3g."),
+      rho, format(k), rho_f, format(k_f), w_rel
+    ))
+  }
   m <- if (!is.finite(k)) {
     NA_integer_
   } else {
@@ -1340,7 +1528,11 @@ NULL
     G             = b56$G,
     D             = b56$D,
     k             = k,
-    m_convergence = m
+    m_convergence = m,
+    offset_bound  = route,
+    g_bar         = if (is.null(off)) NA_real_ else off$g_bar,
+    r_norm        = r_norm,
+    b             = if (is.null(off)) NULL else off$b
   )
 }
 
@@ -1348,7 +1540,7 @@ NULL
 #'
 #' The stored group-effect draw lags one block update, so sweep \code{l}
 #' carries the bound at \code{l - 1}, matching \code{m = k + 1}. Ridge path:
-#' \code{2 * pnorm(D * rho^(l - 1) / 2) - 1} (Proposition 5.6). Otherwise the
+#' \code{2 * pnorm(D * rho^(l - 1) / 2) - 1} (Corollary 4.6). Otherwise the
 #' Theorem 3 bound from \code{rate}; sweep 1 is reported as 1.
 #' @param m Sweeps in the stage.
 #' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}, or \code{NULL}.

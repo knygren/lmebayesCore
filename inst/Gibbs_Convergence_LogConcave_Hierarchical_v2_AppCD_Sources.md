@@ -1,12 +1,14 @@
 # Explicit Convergence Bounds for Two-Block Gibbs Samplers in Hierarchical Models with Log-Concave Likelihoods: Appendices C and D (sources and statements of cited results)
 
-*Part of a paper split across several files; Sections 1–8 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md). References without an appendix letter point to that file.*
+*Part of a paper split across several files; Sections 1–7 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md).*
 
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–8
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of Lemmas 2.8, 2.9 and 2.11)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–7
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of the lemmas of Section 2)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4 and Appendix F)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts for Theorem 3.1 and Corollaries 4.7–4.8)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md): Appendices C and D (sources and statements of cited results)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md): Appendix E (families: logit, Poisson, probit, complementary log-log, Gamma)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md): Appendix F (starting values at the ICM point: joint mode, a priori offsets, optional gradient routes)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md): Legacy redundant material
 
 ---
@@ -27,10 +29,10 @@ Full statements of the cited results are in Appendix D. Each row gives the resul
 | A differentiable convex function on $`\mathbb R^d`$ is continuously differentiable | Lemma 2.8 | Rockafellar (1970), Corollary 25.5.1 | $`f`$ convex and finite on an open convex set, differentiable there | $`f=-\ell_i`$ is finite and convex on $`\mathbb R^q`$ (LC), and differentiable by step 1 of the proof |
 | For convex $`C^1`$ functions, the quadratic upper bound is equivalent to an $`L`$-Lipschitz gradient | Lemma 2.8 | Nesterov (2004), Theorem 2.1.5 | $`f`$ convex and continuously differentiable on $`\mathbb R^n`$ | step 2 of the proof |
 | Aleksandrov's theorem; measure-valued Hessian of convex functions | §2.5 remark 2 (not used in proofs); Definition 2.1, remark 3 (existence of reference points) | Evans and Gariepy (2015), §6.3–6.4 | $`f`$ convex on $`\mathbb R^n`$ | $`-\ell_i`$ is convex (LC) |
-| Block coordinate descent converges for a differentiable convex function plus a block-separable convex function | Lemma 4.7 (convergence of ICM) | Tseng (2001) | the function is the sum of a differentiable convex part and convex functions of disjoint blocks, with bounded level sets | $`-\log\pi`$ is a strongly convex quadratic plus the convex $`g_i(\beta_i)`$ (proof of Lemma 4.7) |
+| Block coordinate descent converges for a differentiable convex function plus a block-separable convex function | Lemma F.1 (convergence of ICM) | Tseng (2001) | the function is the sum of a differentiable convex part and convex functions of disjoint blocks, with bounded level sets | $`-\log\pi`$ is a strongly convex quadratic plus the convex $`g_i(\beta_i)`$ (proof of Lemma F.1) |
 | Reversibility and non-negative spectrum of the two-block marginal chain | Lemma A.10, Theorem 3.1(3)–(4) | Liu, Wong and Kong (1994) (context) | two-component Gibbs sampler | proved directly in Lemma A.10 ($`K=TT^*`$) |
 
-**Results proved in the text rather than cited:** the quantile Lipschitz bound (Lemma A.3); second moments about the mode and the covariance bound (Lemma A.2); the Cramér–Rao lower bound (Lemma A.6(2)); the Bregman form of the KL divergence and its bound (Lemma A.4(i)); the Gaussian total-variation formula and convexity of total variation (Lemma A.9); the gradient certificate (Lemma 4.5); the mean–mode bounds (Propositions 4.8 and A.11); and the ridge bounds (Propositions 5.1–5.2).
+**Results proved in the text rather than cited:** the quantile Lipschitz bound (Lemma A.3); second moments about the mode and the covariance bound (Lemma A.2); the Cramér–Rao lower bound (Lemma A.6(2)); the Bregman form of the KL divergence and its bound (Lemma A.4(i)); the Gaussian total-variation formula and convexity of total variation (Lemma A.9); the gradient certificate (Lemma 4.5); the mean–mode bounds (Propositions F.2 and A.11); and the ridge bounds (Propositions 5.1–5.2).
 
 **Items still to verify against the original sources:**
 
@@ -179,8 +181,10 @@ If $`z\mid\mu\sim\mathcal N(\mu,\sigma^2)`$ and $`\mu`$ has prior $`g`$, with ma
 - Roberts, G. O. and Rosenthal, J. S. (2002). One-shot coupling for certain stochastic recursive sequences. *Stochastic Processes and their Applications* 99(2), 195–208. doi:10.1016/S0304-4149(02)00096-0.
 - Rosenthal, J. S. (1995). Minorization conditions and convergence rates for Markov chain Monte Carlo. *Journal of the American Statistical Association* 90, 558–566.
 - Rockafellar, R. T. (1970). *Convex Analysis*. Princeton University Press, Princeton.
+- Sampford, M. R. (1953). Some inequalities on Mill's ratio and related functions. *Annals of Mathematical Statistics* 24(1), 130–132. doi:10.1214/aoms/1177729093.
 - Saumard, A. and Wellner, J. A. (2014). Log-concavity and strong log-concavity: a review. *Statistics Surveys* 8, 45–114. doi:10.1214/14-SS107.
 - Simon, B. (2011). *Convexity: An Analytic Viewpoint*. Cambridge Tracts in Mathematics 187. Cambridge University Press.
 - Tseng, P. (2001). Convergence of a block coordinate descent method for nondifferentiable minimization. *Journal of Optimization Theory and Applications* 109(3), 475–494.
+- Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). Pareto smoothed importance sampling. *Journal of Machine Learning Research* 25(72), 1–58.
 - Villani, C. (2009). *Optimal Transport: Old and New*. Grundlehren der mathematischen Wissenschaften 338. Springer, Berlin.
 

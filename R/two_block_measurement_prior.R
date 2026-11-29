@@ -127,7 +127,14 @@
 #' @param re_names Random-effect component names.
 #' @param family Response family (default \code{gaussian()}).
 #' @param tol,maxit ICM convergence controls.
-#' @return List with \code{start}, \code{b_start}, and \code{icm}.
+#' @return List with \code{start}, \code{b_start}, \code{icm} and
+#'   \code{residual}. For a
+#'   non-Gaussian family, unless \code{lmebayesCore.offset_bound} is
+#'   \code{"sqrtq"}, \code{b_start} holds the group modes at \code{start}
+#'   (a final beta-step after the ICM loop, whose last step is a gamma-step)
+#'   and \code{residual} the residual of the gamma-equation of the joint
+#'   mode at that point, one vector per component (Corollary 4.7);
+#'   otherwise \code{residual} is \code{NULL}.
 #' @noRd
 .two_block_icm_at_start <- function(
     design,
@@ -164,15 +171,89 @@
     )
   }
 
-  list(
-    start   = pm$fixef,
-    b_start = pm$b_mean,
-    icm     = list(
-      converged  = pm$converged,
-      iterations = pm$iterations,
-      delta      = pm$delta
-    )
+  icm <- list(
+    converged  = pm$converged,
+    iterations = pm$iterations,
+    delta      = pm$delta
   )
+  b_start <- pm$b_mean
+  residual <- NULL
+  if (!identical(family$family, "gaussian") &&
+      !identical(.two_block_offset_bound_method(), "sqrtq")) {
+    b_start <- .two_block_icm_beta_step(design, family, mpl, pm$fixef,
+                                        pm$b_mean)
+    residual <- .two_block_icm_residual(design, mpl, pm$fixef, b_start)
+  }
+
+  list(
+    start    = pm$fixef,
+    b_start  = b_start,
+    icm      = icm,
+    residual = residual
+  )
+}
+
+#' Offset route for the ridge sweep count
+#' @return \code{"sharp"} (default), \code{"sqrtq"} or \code{"compare"}, from
+#'   option \code{lmebayesCore.offset_bound}.
+#' @noRd
+.two_block_offset_bound_method <- function() {
+  m <- getOption("lmebayesCore.offset_bound", "sharp")
+  if (!is.character(m) || length(m) != 1L ||
+      !m %in% c("sharp", "sqrtq", "compare")) {
+    stop("option lmebayesCore.offset_bound must be \"sharp\", \"sqrtq\" ",
+         "or \"compare\".", call. = FALSE)
+  }
+  m
+}
+
+#' Group modes at a fixed population point
+#'
+#' One beta-step of the ICM in \code{glmerb_posterior_mode}: each group's
+#' conditional mode given \code{fixef}, by the same \code{rglmb} call.
+#' @param design,family,mpl As in \code{glmerb_posterior_mode}.
+#' @param fixef Named list of population coefficients per component.
+#' @param b_mean \code{J x p_re} matrix with the row and column names to fill.
+#' @return \code{b_mean} with every row replaced by the mode at \code{fixef}.
+#' @noRd
+.two_block_icm_beta_step <- function(design, family, mpl, fixef, b_mean) {
+  group_levels <- rownames(b_mean)
+  g_chr <- as.character(design$group)
+  mu_all <- as.matrix(build_mu_all(design, fixef)$mu_all)
+  for (jj in seq_along(group_levels)) {
+    rows <- which(g_chr == group_levels[jj])
+    fit_j <- glmbayesCore::rglmb(
+      n       = 1L,
+      y       = design$y[rows],
+      x       = design$D[rows, , drop = FALSE],
+      family  = family,
+      pfamily = glmbayesCore::dNormal(mu = mu_all[, jj], Sigma = mpl$group.Sigma),
+      verbose = FALSE
+    )
+    b_mean[jj, ] <- fit_j$coef.mode
+  }
+  b_mean
+}
+
+#' Residual of the gamma-equation of the joint mode
+#'
+#' \code{r_k = X_k' (b_k - X_k gamma_k) / tau2_k - Lambda_k (gamma_k - mu_k)}
+#' per component, the component-wise form used by the ICM gamma-step; it is
+#' 0 when \code{(fixef, b)} is the joint mode.
+#' @param design,mpl As in \code{glmerb_posterior_mode}.
+#' @param fixef Named list of population coefficients per component.
+#' @param b \code{J x p_re} group effects, columns named by component.
+#' @return Named list of residual vectors, one per component.
+#' @noRd
+.two_block_icm_residual <- function(design, mpl, fixef, b) {
+  re_names <- names(mpl$pop.prior_list)
+  stats::setNames(lapply(re_names, function(k) {
+    pl <- mpl$pop.prior_list[[k]]
+    X_k <- design$W[[k]]
+    g_k <- as.numeric(fixef[[k]])
+    as.numeric(crossprod(X_k, b[, k] - X_k %*% g_k)) / pl$dispersion -
+      as.numeric(solve(pl$Sigma, g_k - pl$mu))
+  }), re_names)
 }
 
 #' Validate gap tolerance for pilot chain count derivation

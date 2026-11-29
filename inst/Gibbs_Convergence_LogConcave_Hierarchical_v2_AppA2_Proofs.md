@@ -1,12 +1,14 @@
-# Explicit Convergence Bounds for Two-Block Gibbs Samplers in Hierarchical Models with Log-Concave Likelihoods: Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4)
+# Explicit Convergence Bounds for Two-Block Gibbs Samplers in Hierarchical Models with Log-Concave Likelihoods: Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4 and Appendix F)
 
-*Part of a paper split across several files; Sections 1–8 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md). References without an appendix letter point to that file.*
+*Part of a paper split across several files; Sections 1–7 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md).*
 
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–8
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of Lemmas 2.8, 2.9 and 2.11)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–7
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of the lemmas of Section 2)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4 and Appendix F)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts for Theorem 3.1 and Corollaries 4.7–4.8)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md): Appendices C and D (sources and statements of cited results)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md): Appendix E (families: logit, Poisson, probit, complementary log-log, Gamma)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md): Appendix F (starting values at the ICM point: joint mode, a priori offsets, optional gradient routes)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md): Legacy redundant material
 
 ---
@@ -61,7 +63,7 @@ The bounded form uses Jensen's inequality for the concave map $`x\mapsto2\Phi(x/
 \tfrac12E\bigl[(X-X')^\top(\tilde d(X)-\tilde d(X'))\bigr]\ge\rho_{\rm lo}\mathrm{tr}\mathrm{Cov}X .\qquad\square
 ```
 
-### A.7 Proofs for Section 4
+### A.7 Proofs for Section 4 and Appendix F
 
 *Proof of Corollary 4.1.* Part 1: minimize the bound of Theorem 3.1(2) over $`c\in\mathcal C`$. Part 2: take $`c=\gamma^{(0)}`$, so the first term of $`D`$ vanishes. Part 3: solve the bounded form for $`k`$. Lemma A.8 is what shows that the posterior mode, the posterior mean and the segment between them lie in $`\mathcal C`$; the inequalities themselves do not use it. $`\square`$
 
@@ -93,7 +95,7 @@ using Jensen in the last step. Solve the quadratic inequality for $`(E\|X-c\|^2_
 
 *Proof of Corollary 4.6.* The proof of Theorem 3.1(2), with $`\bigl(E\|\gamma^{(0)}-\tilde\gamma^{(0)}\|^2_{P_0}\bigr)^{1/2}\le D`$ by Lemma 4.5. $`\square`$
 
-*Proof of Lemma 4.7.* Up to a constant, $`-\log\pi(\gamma,\beta)=\tfrac12Q(\gamma,\beta)+\sum_ig_i(\beta_i)+\text{(linear terms)}`$, with
+*Proof of Lemma F.1.* Up to a constant, $`-\log\pi(\gamma,\beta)=\tfrac12Q(\gamma,\beta)+\sum_ig_i(\beta_i)+\text{(linear terms)}`$, with
 
 ```math
 Q(\gamma,\beta)=\gamma^\top\Lambda\gamma+\sum_i(\beta_i-H_i\gamma)^\top\Psi_i^{-1}(\beta_i-H_i\gamma)+\sum_i\beta_i^\top C_{i,\min}\beta_i,\qquad g_i(\beta_i)=-\ell_i(\beta_i)-\tfrac12\beta_i^\top C_{i,\min}\beta_i .
@@ -101,26 +103,26 @@ Q(\gamma,\beta)=\gamma^\top\Lambda\gamma+\sum_i(\beta_i-H_i\gamma)^\top\Psi_i^{-
 
 Each $`g_i`$ is convex because $`C_{i,\min}`$ is a curvature floor (LB). $`Q`$ is positive definite. If $`\Lambda\succ0`$, $`Q=0`$ forces $`\gamma=0`$ and then every $`\beta_i=0`$. If every $`C_{i,\min}\succ0`$, $`Q=0`$ forces every $`\beta_i=0`$, and then $`\gamma^\top P_0\gamma=0`$, so $`\gamma=0`$. So $`-\log\pi`$ is strongly convex, hence coercive with a unique minimizer. Write $`-\log\pi=q+\sum_ig_i`$ with $`q`$ the differentiable quadratic part. By the sum rule for subdifferentials of a finite convex function and a differentiable convex function, $`0\in\partial(-\log\pi)`$ exactly when $`\nabla_\gamma q=0`$ and $`0\in\nabla_{\beta_i}q+\partial g_i(\beta_i)`$ for each $`i`$. These are the displayed $`\gamma`$-equation, and the statement that $`\hat\beta_i`$ maximizes the strictly concave $`f_i(\cdot\mid\hat\gamma)`$. For ICM: $`-\log\pi`$ is a differentiable strongly convex function plus a block-separable convex function, and for such functions block coordinate descent converges to the minimizer (Tseng 2001). $`\square`$
 
-*Proof of Proposition 4.8.*
+*Proof of Proposition F.2.*
 1. *Gradient at the joint mode.* Joint stationarity in $`\gamma`$ gives $`-\Lambda(\hat\gamma-\mu_\gamma)+\sum_iA_i^\top(\hat\beta_i-H_i\hat\gamma)=0`$, where $`\hat\beta_i`$ is the mode of $`f_i(\cdot\mid\hat\gamma)`$. Subtracting this from the gradient formula above, $`\nabla\log\pi_\gamma(\hat\gamma)=\sum_iA_i^\top\delta_i`$, with $`\delta_i=E[\beta_i\mid\hat\gamma]-\hat\beta_i`$, the mean minus the mode of group $`i`$'s conditional.
 2. *Each mean–mode offset.* $`f_i(\cdot\mid\hat\gamma)`$ is $`K_i^{\rm lo}`$-strongly log-concave (Lemma A.5). Lemma A.2 in dimension $`q_i`$ and Jensen give $`\|\delta_i\|_{K_i^{\rm lo}}\le\sqrt{q_i}`$.
 3. *Sum over groups.* $`P_0^{-1/2}\nabla\log\pi_\gamma(\hat\gamma)=Bv`$, with $`v_i=(K_i^{\rm lo})^{1/2}\delta_i`$ and $`BB^\top=\tilde A(C_{\min})`$. So $`\|Bv\|^2\le\rho_{\rm hi}\sum_i\|\delta_i\|^2_{K_i^{\rm lo}}`$. $`\square`$
 
-*Proof of Proposition 4.9.* Both parts start from $`E\nabla U(X)=0`$. This is the one-dimensional integration by parts in the proof of Lemma A.2(i), with the factor $`(t-c_j)`$ replaced by $`1`$, and it needs only that $`U`$ is finite and convex. Both parts also use $`\nabla U(m)=0`$ and $`E\|h\|^2_{K_{\rm lo}}\le q`$, with $`h=X-m`$, from Lemma A.2(ii).
+*Proof of Proposition F.3.* Both parts start from $`E\nabla U(X)=0`$. This is the one-dimensional integration by parts in the proof of Lemma A.2(i), with the factor $`(t-c_j)`$ replaced by $`1`$, and it needs only that $`U`$ is finite and convex. Both parts also use $`\nabla U(m)=0`$ and $`E\|h\|^2_{K_{\rm lo}}\le q`$, with $`h=X-m`$, from Lemma A.2(ii).
 
 - (a) $`\nabla U(X)=M(X)h`$ with $`M(X)=\int_0^1\nabla^2U(m+th)\,dt\in[K_{\rm lo},K_{\rm hi}]`$. So $`\bar M\delta=-E[(M(X)-\bar M)h]`$. The matrix $`N=\bar M^{-1/2}(M-\bar M)\bar M^{-1/2}`$ lies between $`\pm\bar M^{-1/2}\Delta_K\bar M^{-1/2}`$, so its spectral norm is at most $`\theta`$. Hence $`\|\delta\|_{\bar M}\le\theta\,E\|h\|_{\bar M}\le\theta\,(c\,E\|h\|^2_{K_{\rm lo}})^{1/2}\le\theta\sqrt{cq}`$, by Lemma A.2.
 - (b) $`\nabla U(X)=Ah+R`$ by Taylor's theorem with integral remainder, valid since $`U\in C^3`$, with $`v^\top R=\int_0^1(1-s)\,D^3U(m+sh)[h,h,v]\,ds`$, so $`|v^\top R|\le\tfrac12L\|h\|^2_{K_{\rm lo}}\|v\|_A`$. Then $`A\delta=-ER`$, and $`\|\delta\|_A=\sup_{\|v\|_A\le1}v^\top A\delta\le\tfrac12L\,E\|h\|^2_{K_{\rm lo}}\le\tfrac12Lq`$. $`\square`$
 
 
-*Proof of Corollaries 4.10 and 4.11.* By the gradient formula after Lemma 4.5 and the definition of $`r`$, $`\nabla\log\pi_\gamma(\hat\gamma)=r+\sum_iA_i^\top\delta_i`$; at the joint mode $`r=0`$, which is step 1 of the proof of Proposition 4.8. So $`P_0^{-1/2}(\nabla\log\pi_\gamma(\hat\gamma)-r)=\sum_iB_iv_i`$ with $`B_i=P_0^{-1/2}A_i^\top(K_i^{\rm lo})^{-1/2}`$ and $`v_i=(K_i^{\rm lo})^{1/2}\delta_i`$, so that $`\|v_i\|=\|\delta_i\|_{K_i^{\rm lo}}\le b_i`$. The triangle inequality gives $`\|\sum_iB_iv_i\|\le\sum_i\|B_i\|\,b_i`$. Writing $`\sum_iB_iv_i=Bv`$ with $`BB^\top=\tilde A(C_{\min})`$, as in step 3 of that proof, gives $`\|Bv\|^2\le\rho_{\rm hi}\sum_ib_i^2`$. So $`\|\nabla\log\pi_\gamma(\hat\gamma)\|_{P_0^{-1}}\le\|r\|_{P_0^{-1}}+\bar g`$ by the triangle inequality. With $`K=(1-\rho_{\rm hi})P_0`$, $`G(\hat\gamma)=\|\nabla\log\pi_\gamma(\hat\gamma)\|_{K^{-1}}\le(\|r\|_{P_0^{-1}}+\bar g)/\sqrt{1-\rho_{\rm hi}}`$, and $`t`$ in Lemma 4.5 is increasing in $`G`$. Hence $`\bigl(E\|\hat\gamma-\tilde\gamma\|^2_{P_0}\bigr)^{1/2}\le D`$, and Corollary 4.6 gives the bound. For Corollary 4.11 the argument is the same, with one more admissible choice of $`b_i`$. The admissible choices of $`b_i`$ are valid under the stated hypotheses (see "Use at the ICM point") because $`K_i^{\rm lo}\preceq\bar M`$ in Proposition 4.9(a) and $`K_i^{\rm lo}\preceq\nabla^2U(m)`$ in Proposition 4.9(b), so each bound in those norms is also a bound in the $`K_i^{\rm lo}`$-norm. $`\square`$
+*Proof of Corollaries 4.7 and 4.8.* By the gradient formula after Lemma 4.5 and the definition of $`r`$, $`\nabla\log\pi_\gamma(\hat\gamma)=r+\sum_iA_i^\top\delta_i`$; at the joint mode $`r=0`$, which is step 1 of the proof of Proposition F.2. So $`P_0^{-1/2}(\nabla\log\pi_\gamma(\hat\gamma)-r)=\sum_iB_iv_i`$ with $`B_i=P_0^{-1/2}A_i^\top(K_i^{\rm lo})^{-1/2}`$ and $`v_i=(K_i^{\rm lo})^{1/2}\delta_i`$, so that $`\|v_i\|=\|\delta_i\|_{K_i^{\rm lo}}\le b_i`$. The triangle inequality gives $`\|\sum_iB_iv_i\|\le\sum_i\|B_i\|\,b_i`$. Writing $`\sum_iB_iv_i=Bv`$ with $`BB^\top=\tilde A(C_{\min})`$, as in step 3 of that proof, gives $`\|Bv\|^2\le\rho_{\rm hi}\sum_ib_i^2`$. So $`\|\nabla\log\pi_\gamma(\hat\gamma)\|_{P_0^{-1}}\le\|r\|_{P_0^{-1}}+\bar g`$ by the triangle inequality. With $`K=(1-\rho_{\rm hi})P_0`$, $`G(\hat\gamma)=\|\nabla\log\pi_\gamma(\hat\gamma)\|_{K^{-1}}\le(\|r\|_{P_0^{-1}}+\bar g)/\sqrt{1-\rho_{\rm hi}}`$, and $`t`$ in Lemma 4.5 is increasing in $`G`$. Hence $`\bigl(E\|\hat\gamma-\tilde\gamma\|^2_{P_0}\bigr)^{1/2}\le D`$, and Corollary 4.6 gives the bound. For Corollary 4.8 the argument is the same, with one more admissible choice of $`b_i`$. The admissible choices of $`b_i`$ are valid under the stated hypotheses (see "Use at the ICM point") because $`K_i^{\rm lo}\preceq\bar M`$ in Proposition F.3(a) and $`K_i^{\rm lo}\preceq\nabla^2U(m)`$ in Proposition F.3(b), so each bound in those norms is also a bound in the $`K_i^{\rm lo}`$-norm. $`\square`$
 
-*Proof of Proposition 4.12.* $`\hat g-\nabla\log\pi_\gamma(c)=\sum_iA_i^\top(\bar\beta_i-E[\beta_i\mid c])`$, a sum of independent mean-zero terms with $`\mathrm{Cov}(\bar\beta_i)\preceq(K_i^{\rm lo})^{-1}/M`$ (Lemma A.6(1)). So the second moment is $`\sum_i\mathrm{tr}\bigl(P_0^{-1}A_i^\top\mathrm{Cov}(\bar\beta_i)A_i\bigr)\le\mathrm{tr}\tilde A(C_{\min})/M`$. Then apply Markov's inequality. $`\square`$
+*Proof of Proposition F.4.* $`\hat g-\nabla\log\pi_\gamma(c)=\sum_iA_i^\top(\bar\beta_i-E[\beta_i\mid c])`$, a sum of independent mean-zero terms with $`\mathrm{Cov}(\bar\beta_i)\preceq(K_i^{\rm lo})^{-1}/M`$ (Lemma A.6(1)). So the second moment is $`\sum_i\mathrm{tr}\bigl(P_0^{-1}A_i^\top\mathrm{Cov}(\bar\beta_i)A_i\bigr)\le\mathrm{tr}\tilde A(C_{\min})/M`$. Then apply Markov's inequality. $`\square`$
 
 ### A.8 Further starting-value results
 
-This subsection collects two further starting-value results. They are not needed for Procedure 4.13.
+This subsection collects two further starting-value results. They are not needed for Procedure 4.9.
 
-**Sharpening Proposition 4.8 under UB.** If Assumption UB holds, Cramér–Rao (Lemma A.6(2)) gives $`\mathrm{Cov}\succeq(K_i^{\rm hi})^{-1}`$, so $`\|\delta_i\|^2_{K_i^{\rm lo}}\le q_i-\mathrm{tr}\bigl(K_i^{\rm lo}(K_i^{\rm hi})^{-1}\bigr)`$. That is a modest gain.
+**Sharpening Proposition F.2 under UB.** If Assumption UB holds, Cramér–Rao (Lemma A.6(2)) gives $`\mathrm{Cov}\succeq(K_i^{\rm hi})^{-1}`$, so $`\|\delta_i\|^2_{K_i^{\rm lo}}\le q_i-\mathrm{tr}\bigl(K_i^{\rm lo}(K_i^{\rm hi})^{-1}\bigr)`$. That is a modest gain.
 
 **Proposition A.11 (random start).** Let $`\gamma^{(0)}`$ be random, independent of the stationary copy. Then $`E\|\gamma^{(0)}-\tilde\gamma^{(0)}\|^2_{P_0}=E\|\gamma^{(0)}-\bar\gamma\|^2_{P_0}+\mathrm{tr}(P_0\mathrm{Cov}_{\pi_\gamma})`$, and
 
@@ -152,8 +154,10 @@ Dropping the last term gives a slightly weaker form, $`E\|\gamma^{(0)}-\bar\gamm
 - Roberts, G. O. and Rosenthal, J. S. (2002). One-shot coupling for certain stochastic recursive sequences. *Stochastic Processes and their Applications* 99(2), 195–208. doi:10.1016/S0304-4149(02)00096-0.
 - Rosenthal, J. S. (1995). Minorization conditions and convergence rates for Markov chain Monte Carlo. *Journal of the American Statistical Association* 90, 558–566.
 - Rockafellar, R. T. (1970). *Convex Analysis*. Princeton University Press, Princeton.
+- Sampford, M. R. (1953). Some inequalities on Mill's ratio and related functions. *Annals of Mathematical Statistics* 24(1), 130–132. doi:10.1214/aoms/1177729093.
 - Saumard, A. and Wellner, J. A. (2014). Log-concavity and strong log-concavity: a review. *Statistics Surveys* 8, 45–114. doi:10.1214/14-SS107.
 - Simon, B. (2011). *Convexity: An Analytic Viewpoint*. Cambridge Tracts in Mathematics 187. Cambridge University Press.
 - Tseng, P. (2001). Convergence of a block coordinate descent method for nondifferentiable minimization. *Journal of Optimization Theory and Applications* 109(3), 475–494.
+- Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). Pareto smoothed importance sampling. *Journal of Machine Learning Research* 25(72), 1–58.
 - Villani, C. (2009). *Optimal Transport: Old and New*. Grundlehren der mathematischen Wissenschaften 338. Springer, Berlin.
 

@@ -191,8 +191,9 @@ non-Gaussian family this scales the mode curvature in the ridge rate,
 which sets the main-stage sweep count for a start at the joint
 posterior mode (a priori gradient bound with the gradient-certificate
 starting constant; see
-\file{inst/Gibbs_Convergence_LogConcave_Hierarchical_11_21_26.md},
-Proposition 5.6 and Corollary 5.5). When that count is
+\file{inst/Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md},
+Corollaries 4.7 and 4.8 with the offsets of Propositions F.2 and F.3).
+When that count is
 finite and no population component is ING, the pilot is only a timing
 run (about 1\\% of \code{n} chains, at least 10, at the same count from
 the mode; its draws are not used by the main stage) and the main stage

@@ -383,6 +383,9 @@
   tay_C <- array(0, c(l1, l1, J))
   tay_wt <- vector("list", J)
   tay_l_m <- numeric(J)
+  check_C <- identical(.two_block_mode_weights_method(), "compare") &&
+    .two_block_observed_differs(spec$family, spec$link)
+  C_rel <- 0
   for (j in seq_len(J)) {
     r <- spec$obs_rows[[j]]
     Xr <- spec$D[r, , drop = FALSE]
@@ -404,6 +407,14 @@
       C[, a] <- (neg_score(m + e) - neg_score(m - e)) / (2 * h)
     }
     C <- 0.5 * (C + t(C))
+    if (check_C) {
+      eta_j <- ar + as.numeric(Xr %*% m)
+      C_obs <- crossprod(Xr, Xr * (wr * .two_block_observed_eta_weights(
+        eta_j, yr, spec$family, spec$link
+      )))
+      C_rel <- max(C_rel, max(abs(C_obs - C)) /
+                     max(abs(C), .Machine$double.xmin))
+    }
     P_j <- spec$P_D + rwt * C
     P_inv <- solve(P_j)
     ridge_P[[j]] <- P_j
@@ -415,6 +426,14 @@
     tay_wt[[j]] <- wr
     tay_l_m[j] <- -as.numeric(spec$f2(b = m, y = yr, x = Xr, mu = zero_mu,
                                       P = zero_P, alpha = ar, wt = wr))
+  }
+  if (check_C) {
+    message(sprintf(
+      paste0("Ridge curvature check (lmebayesCore.mode_weights = ",
+             "\"compare\"): max relative difference between the observed ",
+             "weights and the finite-difference C over %d groups: %.3g."),
+      J, C_rel
+    ))
   }
   spec$ridge <- TRUE
   spec$ridge_P <- ridge_P
@@ -933,6 +952,88 @@
   invisible(NULL)
 }
 
+#' Report the standardization comparison
+#'
+#' One \code{message()} per call, for
+#' \code{options(glmbayesCore.group_std = "compare")}: glmbayesCore
+#' standardizes every chain's group model with \code{glmb_Standardize_Model}
+#' (kept) and with its direct C++ version; "exact mismatch" counts calls
+#' where any output element differs and "flagged" those differing by more
+#' than 1e-12 (relative).
+#' @param std_compare The \code{std_compare} element of
+#'   \code{.two_block_sweep_cpp()}.
+#' @return No return value, called for side effects.
+#' @noRd
+.two_block_std_compare_message <- function(std_compare, stage_label) {
+  lbl <- if (is.null(stage_label) || !nzchar(stage_label[1L])) {
+    "sweep"
+  } else {
+    as.character(stage_label[1L])
+  }
+  sc <- as.list(std_compare)
+  if (length(sc) == 0L || is.null(sc$calls) || sc$calls <= 0) {
+    message(sprintf("[%s std compare] no comparisons (chain-major path)",
+                    lbl))
+    return(invisible(NULL))
+  }
+  n <- sc$calls
+  flag <- if (sc$flagged > 0) " FLAG" else ""
+  msg <- c(
+    sprintf(paste0("[%s std compare] %d standardizations: exact mismatch %d,",
+                   " flagged %d%s"), lbl, as.integer(n),
+            as.integer(sc$exact_mismatch), as.integer(sc$flagged), flag),
+    sprintf("\n  max rel diff %.3g", sc$max_std),
+    sprintf(paste0("\n  time legacy %.2f s (%.1f us each), direct %.2f s ",
+                   "(%.1f us each)"),
+            sc$t_legacy, 1e6 * sc$t_legacy / n,
+            sc$t_direct, 1e6 * sc$t_direct / n)
+  )
+  message(paste(msg, collapse = ""))
+  invisible(NULL)
+}
+
+#' Report the time per step of the direct standardization
+#'
+#' One \code{message()} per call, for
+#' \code{options(glmbayesCore.group_std_timing = TRUE)}: the share and mean
+#' microseconds per call of each step of glmbayesCore's direct
+#' standardization (output allocation, eigen-decomposition of the mode
+#' Hessian, the two inverses, the positive-definiteness halving loop with its
+#' mean eigen-decompositions per call, the eigen-decomposition of epsilon,
+#' the two nobs x l1 products and the other small products), and the
+#' unattributed rest (timer overhead and scalar work).
+#' @param std_timing The \code{std_timing} element of
+#'   \code{.two_block_sweep_cpp()}.
+#' @return No return value, called for side effects.
+#' @noRd
+.two_block_std_timing_message <- function(std_timing, stage_label) {
+  lbl <- if (is.null(stage_label) || !nzchar(stage_label[1L])) {
+    "sweep"
+  } else {
+    as.character(stage_label[1L])
+  }
+  st <- as.list(std_timing)
+  if (length(st) == 0L || is.null(st$calls) || st$calls <= 0) {
+    message(sprintf(paste0("[%s std timing] no timed standardizations ",
+                           "(legacy standardization or chain-major path)"),
+                    lbl))
+    return(invisible(NULL))
+  }
+  n <- st$calls
+  tot <- st$total
+  steps <- c("alloc", "eig_a1", "inv", "halving", "eig_eps", "x_prod",
+             "other_prod")
+  secs <- vapply(steps, function(s) st[[s]], numeric(1))
+  secs <- c(secs, rest = max(0, tot - sum(secs)))
+  pieces <- sprintf("%s %.0f%% (%.2f us)", names(secs),
+                    if (tot > 0) 100 * secs / tot else 0, 1e6 * secs / n)
+  message(sprintf(paste0("[%s std timing] %.0f standardizations, %.2f us ",
+                         "each; %.2f halving eig_sym per call\n  %s"),
+                  lbl, n, 1e6 * tot / n, st$halving_iters / n,
+                  paste(pieces, collapse = ", ")))
+  invisible(NULL)
+}
+
 #' Report the population-block draw comparison
 #'
 #' One \code{message()} per call, for
@@ -1208,6 +1309,14 @@
 #' chains of a group at once, poisson and quasipoisson), \code{"legacy"}
 #' (\code{EnvelopeEval} per chain) or \code{"compare"}
 #' (\code{.two_block_eval_compare_message}).
+#' Each chain's group model is standardized per
+#' \code{options(glmbayesCore.group_std)}: \code{"direct"} (default; C++
+#' without the R-level result list), \code{"legacy"}
+#' (\code{glmb_Standardize_Model}) or \code{"compare"}
+#' (\code{.two_block_std_compare_message});
+#' \code{options(glmbayesCore.group_std_timing = TRUE)} also reports the time
+#' per step of the direct standardization
+#' (\code{.two_block_std_timing_message}).
 #' The population draws factor each component's posterior precision once
 #' per call and draw from that;
 #' \code{options(lmebayesCore.pop_draw = "reg")} calls glmbayesCore
@@ -1299,6 +1408,12 @@
   }
   if (identical(getOption("glmbayesCore.group_eval"), "compare")) {
     .two_block_eval_compare_message(state$eval_compare, stage_label)
+  }
+  if (identical(getOption("glmbayesCore.group_std"), "compare")) {
+    .two_block_std_compare_message(state$std_compare, stage_label)
+  }
+  if (isTRUE(getOption("glmbayesCore.group_std_timing"))) {
+    .two_block_std_timing_message(state$std_timing, stage_label)
   }
   if (identical(getOption("lmebayesCore.pop_draw"), "compare")) {
     .two_block_pop_compare_message(state$pop_compare, stage_label)

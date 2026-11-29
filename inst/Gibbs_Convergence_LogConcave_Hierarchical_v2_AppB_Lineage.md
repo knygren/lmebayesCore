@@ -1,12 +1,14 @@
-# Explicit Convergence Bounds for Two-Block Gibbs Samplers in Hierarchical Models with Log-Concave Likelihoods: Appendix B (assumptions behind each result; lineage charts)
+# Explicit Convergence Bounds for Two-Block Gibbs Samplers in Hierarchical Models with Log-Concave Likelihoods: Appendix B (assumptions behind each result; lineage charts for Theorem 3.1 and Corollaries 4.7–4.8)
 
-*Part of a paper split across several files; Sections 1–8 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md). References without an appendix letter point to that file.*
+*Part of a paper split across several files; Sections 1–7 are in [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md).*
 
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–8
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of Lemmas 2.8, 2.9 and 2.11)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4)
-- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Main.md): Sections 1–7
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA1_Lemmas.md): Appendix A, part 1: §A.1–A.5 (supporting lemmas; proofs of the lemmas of Section 2)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppA2_Proofs.md): Appendix A, part 2: §A.6–A.8 (proofs of Theorem 3.1 and of the results of Section 4 and Appendix F)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppB_Lineage.md): Appendix B (assumptions behind each result; lineage charts for Theorem 3.1 and Corollaries 4.7–4.8)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppCD_Sources.md): Appendices C and D (sources and statements of cited results)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppE_Families.md): Appendix E (families: logit, Poisson, probit, complementary log-log, Gamma)
+- [`Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_AppF_StartingValues.md): Appendix F (starting values at the ICM point: joint mode, a priori offsets, optional gradient routes)
 - [`Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md`](Gibbs_Convergence_LogConcave_Hierarchical_v2_Legacy.md): Legacy redundant material
 
 ---
@@ -18,6 +20,7 @@
 | result | LC | LB | UB | Condition R | other conditions |
 |---|---|---|---|---|---|
 | Lemma 2.8 (smoothness from UB) | ✓ | — | ✓ | — | — |
+| Lemma 2.13 (existence of the mode-centred ridge model) | ✓ | — | — | (3) gives R for it | ML; $`\ell_i`$ in $`C^2`$ and bounded above |
 | Lemma 2.11 (when Condition R holds) | ✓ | ✓ | — | characterizes it | — |
 | Lemma 2.9 (ridge floor) | ✓ | gives LB for $`\ell^\omega`$ | carried over if assumed | — | $`\ell_i`$ twice differentiable at $`m_i`$ |
 | Lemma A.5 (tilt representation) | ✓ | for the strong convexity | for the Hessian upper bound | — | — |
@@ -28,17 +31,17 @@
 | Lemma A.8 (admissible segment) | ✓ | ✓ | — | ✓ | — |
 | **Theorem 3.1(1)–(3)**: contraction, total variation, $`\rho_\star\le\rho_{\rm hi}`$ | ✓ | ✓ | — | (2), (3) | — |
 | **Theorem 3.1(4)**: $`\rho_\star\ge\rho_{\rm lo}`$ | ✓ | ✓ | ✓ | — | — |
-| Corollaries 4.1–4.6, Lemma 4.5, Proposition 4.8, Proposition 4.12, Proposition A.11 | ✓ | ✓ | — | ✓ (except 4.2–4.4) | — |
-| Lemma 4.7 (joint mode; ICM converges) | ✓ | ✓ | — | — | PP, or strong LB with FD |
-| Proposition 4.9(a) at the ICM point | ✓ | ✓ | ✓ | — | — |
-| Sharpening of Proposition 4.8 under UB (Appendix A.8) | ✓ | ✓ | ✓ | ✓ | — |
-| Proposition 4.9(b) at the ICM point | ✓ | ✓ | — | — | TD |
-| Corollary 4.10 | ✓ | ✓ | — | ✓ | TD only for the choice from 4.9(b) |
-| Corollary 4.11 | ✓ | ✓ | ✓ | ✓ | TD only for the choice from 4.9(b) |
-| Procedure 4.13 | ✓ | ✓ | only in the branch using 4.9(a) | ✓ | TD only in the branch using 4.9(b) |
+| Corollaries 4.1–4.6, Lemma 4.5, Proposition F.2, Proposition F.4, Proposition A.11 | ✓ | ✓ | — | ✓ (except 4.2–4.4) | — |
+| Lemma F.1 (joint mode; ICM converges) | ✓ | ✓ | — | — | PP, or strong LB with FD, or ML (Lemma 2.13) |
+| Proposition F.3(a) at the ICM point | ✓ | ✓ | ✓ | — | — |
+| Sharpening of Proposition F.2 under UB (Appendix A.8) | ✓ | ✓ | ✓ | ✓ | — |
+| Proposition F.3(b) at the ICM point | ✓ | ✓ | — | — | TD |
+| Corollary 4.7 | ✓ | ✓ | — | ✓ | TD only for the choice from F.3(b) |
+| Corollary 4.8 | ✓ | ✓ | ✓ | ✓ | TD only for the choice from F.3(b) |
+| Procedure 4.9 | ✓ | ✓ | only in the branch using F.3(a) | ✓ | TD only in the branch using F.3(b) |
 | Propositions 5.1–5.2, Theorem 5.3 | ✓ | — (supplied by the ridge) | — | for Theorem 5.3, for the modified model | moment conditions in each statement |
 
-Lemmas A.1–A.4, A.9 and A.10 and Proposition 4.9 as stated are general facts about densities and Markov kernels. Their hypotheses, including the derivative conditions of Proposition 4.9, are in their statements, and they use none of the assumptions of §2.5 directly. No result needs smoothness of $`\ell_i`$ beyond what LC, LB and UB give, except Proposition 4.9(b) through Assumption TD.
+Lemmas A.1–A.4, A.9 and A.10 and Proposition F.3 as stated are general facts about densities and Markov kernels. Their hypotheses, including the derivative conditions of Proposition F.3, are in their statements, and they use none of the assumptions of §2.5 directly. No result needs smoothness of $`\ell_i`$ beyond what LC, LB and UB give, except Proposition F.3(b) through Assumption TD.
 
 ### B.2 Lineage of Theorem 3.1
 
@@ -88,7 +91,7 @@ flowchart TD
   L33a["Lemma A.7(1)<br/>Tweedie identities"]
   L33b["Lemma A.7(2)<br/>curvature floor of π_γ"]
   L38["Lemma A.8<br/>mode–mean segment in 𝒞"]
-  D22["Definition 2.12<br/>admissible set 𝒞"]
+  D22["Definition 2.14<br/>admissible set 𝒞"]
   L39["Lemma A.9<br/>Gaussian smoothing; convexity of TV"]
   T1["Theorem 3.1(1)<br/>contraction (diagram above)"]:::thm
   T2["Theorem 3.1(2)<br/>total-variation bound"]:::thm
@@ -174,6 +177,107 @@ flowchart TD
   classDef thm fill:#EEEDFE,stroke:#534AB7,color:#3C3489
 ```
 
+### B.3 Lineage of Corollaries 4.7 and 4.8
+
+**Lineage of Corollary 4.7.** Solid coral boxes are the hypotheses of the corollary: LC, LB and Condition R. Dashed coral boxes are needed only for the branch they feed. TD is needed only for the choice of $`b_i`$ from Proposition F.3(b); without it, $`b_i=\sqrt q`$ from Proposition F.2 is always available. The condition of Lemma F.1 only guarantees that ICM reaches the joint mode, where $`r=0`$; without it, the corollary still holds at whatever point ICM returns, with the computed residual $`r`$. UB does not appear.
+
+```mermaid
+flowchart TD
+  LC["Assumption LC<br/>log-concave likelihood"]:::asm
+  LB["Assumption LB<br/>curvature floor C_i,min"]:::asm
+  CR["Condition R<br/>ρ_hi < 1"]:::asm
+  TD["Assumption TD<br/>bounded third derivative"]:::opt
+  JM["PP, strong LB with FD, or ML<br/>(proper prior; positive floors and full-rank design; enough groups with an MLE)"]:::opt
+  LA5["Lemma A.5<br/>conditionals K_i^lo-strongly log-concave"]
+  P48["Proposition F.2, step 2<br/>b_i = √q"]
+  P49b["Proposition F.3(b)<br/>b_i from the third derivative"]
+  L47["Lemma F.1<br/>joint mode exists; ICM converges"]
+  RR["Residual r of the γ-equation<br/>r = 0 at the joint mode"]
+  GI["Gradient identity<br/>∇ log π_γ(γ̂) = r + Σ A_iᵀ δ_i"]
+  AG["Aggregation over groups<br/>‖g‖ ≤ ‖r‖ + ḡ"]
+  L45["Lemma 4.5<br/>gradient certificate"]
+  L7["Lemma A.7(2)<br/>curvature floor of π_γ"]
+  T2["Theorem 3.1(2)<br/>total-variation bound"]
+  BI["Per-group offsets at the start<br/>‖δ_i‖ ≤ b_i, with b_i = √q or from TD"]
+  C410["Corollary 4.7, without UB<br/>TV ≤ 2Φ(½ ρ_hi^k D) − 1"]:::thm
+  LC --> LA5
+  LB --> LA5
+  LA5 --> P48
+  LA5 --> P49b
+  TD --> P49b
+  P48 --> BI
+  P49b --> BI
+  JM --> L47
+  LC --> L47
+  L47 -->|ICM output| RR
+  BI --> GI
+  RR --> GI
+  GI --> AG
+  AG -->|"G = (‖r‖ + ḡ) / √(1 − ρ_hi)"| L45
+  LC --> L7
+  LB --> L7
+  L7 --> L45
+  CR --> L45
+  T2 --> C410
+  L45 -->|starting constant D| C410
+  classDef asm fill:#FAECE7,stroke:#993C1D,color:#712B13
+  classDef opt fill:#FAECE7,stroke:#993C1D,color:#712B13,stroke-dasharray: 4 3
+  classDef thm fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+```
+
+**Lineage of Corollary 4.8.** The chain is that of Corollary 4.7 with one more branch. UB, now a hypothesis (solid), gives the Lipschitz gradient and the curvature ceiling through Lemma 2.8, which Proposition F.3(a) needs alongside the strong log-concavity of Lemma A.5. The new choice of $`b_i`$ joins the per-group offsets, and everything after that step is unchanged.
+
+```mermaid
+flowchart TD
+  LC["Assumption LC<br/>log-concave likelihood"]:::asm
+  LB["Assumption LB<br/>curvature floor C_i,min"]:::asm
+  CR["Condition R<br/>ρ_hi < 1"]:::asm
+  TD["Assumption TD<br/>bounded third derivative"]:::opt
+  JM["PP, strong LB with FD, or ML<br/>(proper prior; positive floors and full-rank design; enough groups with an MLE)"]:::opt
+  LA5["Lemma A.5<br/>conditionals K_i^lo-strongly log-concave"]
+  P48["Proposition F.2, step 2<br/>b_i = √q"]
+  P49b["Proposition F.3(b)<br/>b_i from the third derivative"]
+  L47["Lemma F.1<br/>joint mode exists; ICM converges"]
+  RR["Residual r of the γ-equation<br/>r = 0 at the joint mode"]
+  GI["Gradient identity<br/>∇ log π_γ(γ̂) = r + Σ A_iᵀ δ_i"]
+  AG["Aggregation over groups<br/>‖g‖ ≤ ‖r‖ + ḡ"]
+  L45["Lemma 4.5<br/>gradient certificate"]
+  L7["Lemma A.7(2)<br/>curvature floor of π_γ"]
+  T2["Theorem 3.1(2)<br/>total-variation bound"]
+  UB["Assumption UB<br/>curvature ceiling C_i,max"]:::asm
+  L28["Lemma 2.8<br/>Lipschitz gradient from UB"]
+  P49a["Proposition F.3(a)<br/>b_i from the curvature range"]
+  BI["Per-group offsets at the start<br/>‖δ_i‖ ≤ b_i, smallest of the three bounds"]
+  C411["Corollary 4.8, with UB<br/>TV ≤ 2Φ(½ ρ_hi^k D) − 1"]:::thm
+  LC --> LA5
+  LB --> LA5
+  LA5 --> P48
+  LA5 --> P49b
+  TD --> P49b
+  P48 --> BI
+  P49b --> BI
+  JM --> L47
+  LC --> L47
+  L47 -->|ICM output| RR
+  BI --> GI
+  RR --> GI
+  GI --> AG
+  AG -->|"G = (‖r‖ + ḡ) / √(1 − ρ_hi)"| L45
+  LC --> L7
+  LB --> L7
+  L7 --> L45
+  CR --> L45
+  T2 --> C411
+  L45 -->|starting constant D| C411
+  UB --> L28
+  L28 --> P49a
+  LA5 --> P49a
+  P49a --> BI
+  classDef asm fill:#FAECE7,stroke:#993C1D,color:#712B13
+  classDef opt fill:#FAECE7,stroke:#993C1D,color:#712B13,stroke-dasharray: 4 3
+  classDef thm fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+```
+
 ---
 
 ## References
@@ -192,8 +296,10 @@ flowchart TD
 - Roberts, G. O. and Rosenthal, J. S. (2002). One-shot coupling for certain stochastic recursive sequences. *Stochastic Processes and their Applications* 99(2), 195–208. doi:10.1016/S0304-4149(02)00096-0.
 - Rosenthal, J. S. (1995). Minorization conditions and convergence rates for Markov chain Monte Carlo. *Journal of the American Statistical Association* 90, 558–566.
 - Rockafellar, R. T. (1970). *Convex Analysis*. Princeton University Press, Princeton.
+- Sampford, M. R. (1953). Some inequalities on Mill's ratio and related functions. *Annals of Mathematical Statistics* 24(1), 130–132. doi:10.1214/aoms/1177729093.
 - Saumard, A. and Wellner, J. A. (2014). Log-concavity and strong log-concavity: a review. *Statistics Surveys* 8, 45–114. doi:10.1214/14-SS107.
 - Simon, B. (2011). *Convexity: An Analytic Viewpoint*. Cambridge Tracts in Mathematics 187. Cambridge University Press.
 - Tseng, P. (2001). Convergence of a block coordinate descent method for nondifferentiable minimization. *Journal of Optimization Theory and Applications* 109(3), 475–494.
+- Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024). Pareto smoothed importance sampling. *Journal of Machine Learning Research* 25(72), 1–58.
 - Villani, C. (2009). *Optimal Transport: Old and New*. Grundlehren der mathematischen Wissenschaften 338. Springer, Berlin.
 
