@@ -867,6 +867,20 @@ NULL
       ))
     }
     .rGLMM_confirm_long_run(est_main_secs)
+    if (isTRUE(progbar_use) && is.finite(est_main_secs)) {
+      t_start <- Sys.time()
+      t_end <- t_start + est_main_secs
+      end_fmt <- if (format(t_end, "%Y-%m-%d") == format(t_start, "%Y-%m-%d")) {
+        "%H:%M:%S"
+      } else {
+        "%Y-%m-%d %H:%M:%S"
+      }
+      message(sprintf(
+        "[plan] main stage started %s; expected to finish around %s (%s)",
+        format(t_start, "%H:%M:%S"), format(t_end, end_fmt),
+        .rGLMM_format_secs(est_main_secs)
+      ))
+    }
 
     if (isTRUE(stage_verbose) && run_ub) {
       .two_block_print_pilot_stage_diagnostics(
@@ -984,6 +998,16 @@ NULL
         NULL
       }
     )
+    if (ridge_m_ok && !is.null(main_res$sweep_history)) {
+      main_res$sweep_history$sweep_alt <- .two_block_alt_sweeps(
+        ridge,
+        start     = fixef_init,
+        post_mean = .two_block_fixef_colmeans(
+          main_raw$fixef_draws, re_names, fixef_init
+        ),
+        tv_tol    = tv_tol
+      )
+    }
   }
 
   out <- .lmebayes_assemble_reg_result(
@@ -1182,13 +1206,25 @@ NULL
     (r_norm + g_bar) / sqrt(1 - rho)
   }
   D <- (G + sqrt(G^2 + 4 * p)) / (2 * sqrt(1 - rho))
+  list(k = .rGLMM_k_from_D(D, rho, tau), G = G, D = D)
+}
+
+#' Sweep index for a starting constant D (Corollary 4.6)
+#'
+#' \code{k = max(1, ceiling(log(D / z_tau) / log(1 / rho)))} with
+#' \code{z_tau = 2 qnorm((1 + tau) / 2)}.
+#' @param D Starting constant.
+#' @param rho Rate in \code{(0, 1)}.
+#' @param tau Total-variation tolerance.
+#' @return Integer \code{k}.
+#' @noRd
+.rGLMM_k_from_D <- function(D, rho, tau) {
   z <- 2 * stats::qnorm((1 + tau) / 2)
-  k <- if (!is.finite(D) || !is.finite(z) || D <= z || rho <= 0) {
+  if (!is.finite(D) || !is.finite(z) || D <= z || rho <= 0) {
     1L
   } else {
     max(1L, as.integer(ceiling(log(D / z) / log(1 / rho))))
   }
-  list(k = k, G = G, D = D)
 }
 
 #' Symmetric matrix power through the eigendecomposition
@@ -1532,7 +1568,9 @@ NULL
     offset_bound  = route,
     g_bar         = if (is.null(off)) NA_real_ else off$g_bar,
     r_norm        = r_norm,
-    b             = if (is.null(off)) NULL else off$b
+    b             = if (is.null(off)) NULL else off$b,
+    P0            = rate$P11,
+    re_names      = rate$re_names
   )
 }
 
@@ -1593,6 +1631,55 @@ NULL
     hist$rho_ridge      <- tv_ridge$rho
   }
   hist
+}
+
+#' Alternative sweep counts for the convergence plots
+#'
+#' Two counts beside the certified \code{ridge$m_convergence}, at the ridge
+#' rate \code{rho} and \code{p = dim(gamma)}. Admissible start (Corollary
+#' 4.1(3)): \code{D = sqrt(p / (1 - rho))}, the count for a start known to lie
+#' in the admissible set. Centre distance (Corollary 4.6 with the posterior
+#' mean, the centre of the admissible set): the cross term vanishes at the
+#' mean, so \code{E||draw - start||^2_{P0} = ||start - mean||^2_{P0} +
+#' tr(P0 Cov) <= ||start - mean||^2_{P0} + p / (1 - rho)} (Definition 2.14),
+#' giving \code{D = sqrt(||start - post_mean||^2_{P0} + p / (1 - rho))}, no
+#' larger than the additive form of Theorem 3.1(2). The mean is estimated
+#' from the draws, so this count is a diagnostic, not certified.
+#' Both use \code{m = k + 1}, as the certified count does.
+#' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}.
+#' @param start,post_mean Named lists of population effects per component
+#'   (the ICM start and the main-stage posterior mean).
+#' @param tv_tol Total-variation tolerance.
+#' @return List with \code{m_admissible}, \code{m_center}, \code{m_certified},
+#'   \code{D_admissible}, \code{D_center}, \code{D_certified},
+#'   \code{dist_center}, \code{rho} and \code{p}, or \code{NULL} when the
+#'   ridge rate is unusable.
+#' @noRd
+.two_block_alt_sweeps <- function(ridge, start, post_mean, tv_tol) {
+  if (is.null(ridge) || is.null(ridge$P0) || is.null(tv_tol)) return(NULL)
+  rho <- ridge$lambda_star
+  if (!is.finite(rho) || rho >= 1) return(NULL)
+  p <- nrow(ridge$P0)
+  d <- unlist(start[ridge$re_names], use.names = FALSE) -
+    unlist(post_mean[ridge$re_names], use.names = FALSE)
+  if (length(d) != p) return(NULL)
+  dist <- sqrt(max(as.numeric(crossprod(d, ridge$P0 %*% d)), 0))
+  D_adm <- sqrt(p / (1 - rho))
+  D_ctr <- sqrt(dist^2 + D_adm^2)
+  m_of <- function(D) {
+    .two_block_cap_inner_sweeps(.rGLMM_k_from_D(D, rho, tv_tol) + 1L)
+  }
+  list(
+    m_admissible = m_of(D_adm),
+    m_center     = m_of(D_ctr),
+    m_certified  = ridge$m_convergence,
+    D_admissible = D_adm,
+    D_center     = D_ctr,
+    D_certified  = ridge$D,
+    dist_center  = dist,
+    rho          = rho,
+    p            = p
+  )
 }
 
 #' Format v6 batch output for staged \code{fixef.*} naming
