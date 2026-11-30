@@ -207,6 +207,32 @@
   m
 }
 
+#' Settings of the Monte Carlo certificate (Proposition F.4)
+#' @return List with \code{method} (\code{"off"}, the default, or
+#'   \code{"compare"}, from option \code{lmebayesCore.mc_certificate}),
+#'   \code{M} (draws per group, option \code{lmebayesCore.mc_M}, default
+#'   10000) and \code{alpha} (option \code{lmebayesCore.mc_alpha}, default
+#'   0.05).
+#' @noRd
+.two_block_mc_certificate_settings <- function() {
+  m <- getOption("lmebayesCore.mc_certificate", "off")
+  if (!is.character(m) || length(m) != 1L || !m %in% c("off", "compare")) {
+    stop("option lmebayesCore.mc_certificate must be \"off\" or \"compare\".",
+         call. = FALSE)
+  }
+  M <- getOption("lmebayesCore.mc_M", 10000L)
+  if (!is.numeric(M) || length(M) != 1L || !is.finite(M) || M < 1 ||
+      M != round(M)) {
+    stop("option lmebayesCore.mc_M must be a positive integer.", call. = FALSE)
+  }
+  alpha <- getOption("lmebayesCore.mc_alpha", 0.05)
+  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
+      alpha <= 0 || alpha >= 1) {
+    stop("option lmebayesCore.mc_alpha must be in (0, 1).", call. = FALSE)
+  }
+  list(method = m, M = as.integer(M), alpha = as.numeric(alpha))
+}
+
 #' Group modes at a fixed population point
 #'
 #' One beta-step of the ICM in \code{glmerb_posterior_mode}: each group's

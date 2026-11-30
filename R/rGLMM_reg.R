@@ -560,6 +560,31 @@ NULL
       icm_residual   = icm$residual
     )
   }
+  mc_set <- .two_block_mc_certificate_settings()
+  if (identical(mc_set$method, "compare") && !is.null(ridge) &&
+      is.finite(ridge$m_convergence) && !isTRUE(any_non_normal)) {
+    ridge$mc <- .rGLMM_mc_certificate(
+      design         = design,
+      dispprior_list = dispprior_list,
+      pfamily_list   = pfamily_list,
+      family         = family,
+      re_names       = re_names,
+      group_levels   = group_levels,
+      index_map      = .two_block_index_map(
+        design       = design,
+        re_names     = re_names,
+        group_levels = group_levels,
+        fixef_start  = fixef_mode
+      ),
+      fixef_mode     = fixef_mode,
+      b_start        = b_start,
+      rwt            = rwt,
+      ridge          = ridge,
+      M              = mc_set$M,
+      alpha          = mc_set$alpha,
+      tv_tol         = tv_tol
+    )
+  }
 
   p_dim            <- sum(vapply(fixef_mode, length, integer(1L)))
   D_max            <- if (!is.null(mode_gap_max)) sqrt(p_dim) * mode_gap_max else 0
@@ -766,6 +791,24 @@ NULL
     }
     message(sprintf("[plan] %smain %d chains x %d sweeps%s; %s",
                     pilot_txt, n, m_main_plan, may_rise, rate_txt))
+    if (ridge_m_ok && !is.null(ridge$mc)) {
+      mc <- ridge$mc
+      rho_r <- ridge$lambda_star
+      D_adm <- sqrt(ridge$q / (1 - rho_r))
+      m_adm <- .two_block_cap_inner_sweeps(
+        .rGLMM_k_from_D(D_adm, rho_r, tv_tol) + 1L
+      )
+      message(sprintf(
+        paste0("[plan] sweep counts: best case (admissible start) m = %d ",
+               "(D = %.4g); Prop. F.4 Monte Carlo (M = %d, alpha = %g) ",
+               "m = %d (D = %.4g, ||g_hat|| = %.3g, slack = %.3g; ",
+               "TV <= %g with confidence %g; %s); min with Cor. 4.8 m = %d; ",
+               "running Cor. 4.8 m = %d (D = %.4g)"),
+        m_adm, D_adm, mc$M, mc$alpha, mc$m, mc$D, mc$g_norm, mc$slack,
+        tv_tol, 1 - mc$alpha, .rGLMM_format_secs(mc$secs), mc$m_min,
+        as.integer(ridge$m_convergence), ridge$D
+      ))
+    }
   }
 
   if (run_pilot) {
@@ -1679,6 +1722,117 @@ NULL
     dist_center  = dist,
     rho          = rho,
     p            = p
+  )
+}
+
+#' Monte Carlo gradient certificate at the ICM point (Proposition F.4)
+#'
+#' Draws \code{M} exact samples from each group's ridge conditional at the
+#' ICM population point (the prior and weights of the main sweep, one
+#' envelope per group) and forms the Tweedie gradient
+#' \code{g_hat = -Lambda (c - mu) + sum_i A_i' (beta_bar_i - H_i c)}, which is
+#' \code{.two_block_icm_residual} at the sample means. With probability at
+#' least \code{1 - alpha} over these draws,
+#' \code{G <= (||g_hat||_{P0^-1} + sqrt(p rho / (alpha M))) / sqrt(1 - rho)};
+#' \code{D} and the sweep count then follow Lemma 4.5 and Corollary 4.6 as in
+#' \code{.rGLMM_k_prop56}. On that event the count certifies
+#' \code{TV <= tv_tol}; \code{alpha} is a confidence level, not part of the
+#' TV bound. The ICM point is fixed before any draw, so one batch is valid.
+#' @param design,dispprior_list,pfamily_list,family,re_names,group_levels As
+#'   in \code{rGLMM_reg}'s driver.
+#' @param index_map Result of \code{.two_block_index_map()}.
+#' @param fixef_mode ICM population point (named list, stored order).
+#' @param b_start ICM group modes at \code{fixef_mode}, the ridge centres.
+#' @param rwt Ridge weight.
+#' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}.
+#' @param M Draws per group.
+#' @param alpha Confidence parameter in \code{(0, 1)}.
+#' @param tv_tol Total-variation tolerance.
+#' @return List with \code{M}, \code{alpha}, \code{g_norm}
+#'   (\code{||g_hat||_{P0^-1}}), \code{slack} (\code{sqrt(p rho / (alpha M))}),
+#'   \code{G}, \code{D}, \code{m}, \code{D_min} and \code{m_min} (with
+#'   \code{min(D, ridge$D)}), and \code{secs}; \code{NULL} when the ridge
+#'   rate is unusable.
+#' @noRd
+.rGLMM_mc_certificate <- function(design, dispprior_list, pfamily_list,
+                                  family, re_names, group_levels, index_map,
+                                  fixef_mode, b_start, rwt, ridge, M, alpha,
+                                  tv_tol) {
+  rho <- ridge$lambda_star
+  if (is.null(ridge$P0) || !is.finite(rho) || rho >= 1 || rho < 0) {
+    return(NULL)
+  }
+  t0 <- proc.time()[["elapsed"]]
+  spec <- .two_block_spec(design, dispprior_list, pfamily_list, family,
+                          re_names, index_map)
+  spec <- .two_block_ridge_attach(spec, b_start, rwt, re_names, group_levels)
+  spec$wt1 <- spec$wt1 * (1 - rwt)
+  state <- .two_block_init(1L, fixef_mode, b_start, spec, design, re_names,
+                           group_levels)
+  mu_D <- .two_block_groups_prior_mean(spec, state$fixef, 1L)
+  ridge_on <- isTRUE(spec$ridge)
+  mu <- if (ridge_on) .two_block_groups_ridge_mean(spec, mu_D) else mu_D
+  J <- length(spec$obs_rows)
+  coef_bar <- matrix(0, J, ncol(spec$D))
+  for (j in seq_len(J)) {
+    r <- spec$obs_rows[[j]]
+    out <- .rNormalGLM_cpp(
+      n            = M,
+      y            = spec$y[r],
+      x            = spec$D[r, , drop = FALSE],
+      mu           = mu[, j],
+      P            = if (ridge_on) spec$ridge_P[[j]] else spec$P_D,
+      offset       = spec$offset1[r],
+      wt           = spec$wt1[r],
+      dispersion   = spec$disp1,
+      f2           = spec$f2,
+      f3           = spec$f3,
+      start        = mu[, j],
+      family       = spec$family,
+      link         = spec$link,
+      Gridtype     = spec$gridtype,
+      n_envopt     = -1L,
+      use_parallel = TRUE,
+      use_opencl   = FALSE,
+      verbose      = FALSE
+    )
+    coef_bar[j, ] <- colMeans(as.matrix(out$coefficients))
+  }
+  b_bar <- .two_block_groups_place(spec, coef_bar)
+  dimnames(b_bar) <- list(group_levels, re_names)
+  mpl <- .two_block_measurement_prior_list(
+    prior_list_block1 = dispprior_list,
+    pfamily_list      = pfamily_list,
+    re_names          = re_names,
+    x_hyper           = design$W,
+    family            = family
+  )
+  g_hat <- .two_block_icm_residual(design, mpl, fixef_mode, b_bar)
+  g <- unlist(g_hat[ridge$re_names], use.names = FALSE)
+  if (length(g) != nrow(ridge$P0)) {
+    stop("Monte Carlo gradient does not match the dimension of gamma.",
+         call. = FALSE)
+  }
+  g_norm <- sqrt(max(as.numeric(crossprod(g, solve(ridge$P0, g))), 0))
+  p <- if (is.finite(ridge$q)) ridge$q else nrow(ridge$P0)
+  slack <- sqrt(p * rho / (alpha * M))
+  G <- (g_norm + slack) / sqrt(1 - rho)
+  D <- (G + sqrt(G^2 + 4 * p)) / (2 * sqrt(1 - rho))
+  D_min <- min(D, ridge$D, na.rm = TRUE)
+  m_of <- function(D) {
+    .two_block_cap_inner_sweeps(.rGLMM_k_from_D(D, rho, tv_tol) + 1L)
+  }
+  list(
+    M      = M,
+    alpha  = alpha,
+    g_norm = g_norm,
+    slack  = slack,
+    G      = G,
+    D      = D,
+    m      = m_of(D),
+    D_min  = D_min,
+    m_min  = m_of(D_min),
+    secs   = proc.time()[["elapsed"]] - t0
   )
 }
 

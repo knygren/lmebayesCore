@@ -133,3 +133,100 @@ cat(sprintf("median actual / b: %.3g; share F.3(a) smallest: %.2f; F.3(b): %.2f\
             stats::median(out$actual / pmin(out$b_a, out$b_b, out$b_sqrt)),
             mean(out$b_a <= pmin(out$b_b, out$b_sqrt)),
             mean(out$b_b <= pmin(out$b_a, out$b_sqrt))))
+
+## --- Monte Carlo certificate (Proposition F.4) ----------------------------
+## Scalar logit toy, gamma and beta_i scalar, H_i = 1, Lambda = 1, mu = 0.
+## Ridge conditionals at c centred at the conditional modes m_i (as
+## .two_block_ridge_attach builds them), drawn with .rNormalGLM_cpp under the
+## Gaussian ridge prior and weights 1 - rwt, as in .rGLMM_mc_certificate.
+## The exact gradient -Lambda c + sum_i P_b (E[beta_i | c] - c) is by
+## quadrature. Checks the MC error against p rho / M and the coverage of the
+## F.4 bound on G (target at least 1 - alpha).
+fam_fn <- get(".two_block_block1_glmbfamfunc", envir = env)(
+  stats::binomial("logit")
+)
+rnormal_glm <- get(".rNormalGLM_cpp", envir = env)
+mc_toy <- function(J = 8, rwt = 0.25, c0 = 0.3, P_b = 1 / 0.8) {
+  groups <- lapply(seq_len(J), function(j) {
+    make_group(sample(3:40, 1), 1, "logit")
+  })
+  parts <- lapply(groups, function(g) {
+    nlp0 <- function(b) -(loglik(b, g$y, g$Z, "logit") -
+                            0.5 * P_b * (b - c0)^2)
+    m <- stats::optimize(nlp0, c0 + c(-20, 20), tol = 1e-12)$minimum
+    C <- drop(obs_curv(m, g$y, g$Z, "logit"))
+    s <- P_b * (m - c0)
+    P <- P_b + rwt * C
+    mu_r <- (P_b * c0 + rwt * (C * m + s)) / P
+    l_m <- loglik(m, g$y, g$Z, "logit")
+    lp <- function(b) (1 - rwt) * (loglik(b, g$y, g$Z, "logit") - l_m) -
+      0.5 * P * (b - mu_r)^2
+    f <- function(x) vapply(x, function(b) exp(lp(b) - lp(m)), 0)
+    sd <- 1 / sqrt(P)
+    lo <- m - 15 * sd; hi <- m + 15 * sd
+    mean_b <- stats::integrate(function(x) x * f(x), lo, hi,
+                               rel.tol = 1e-11)$value /
+      stats::integrate(f, lo, hi, rel.tol = 1e-11)$value
+    list(g = g, P = P, mu_r = mu_r, mean_b = mean_b, C = C)
+  })
+  P0 <- 1 + J * P_b
+  rho <- sum(vapply(parts, function(z) P_b^2 / (P_b + rwt * z$C), 0)) / P0
+  g_exact <- -c0 + sum(vapply(parts, function(z) P_b * (z$mean_b - c0), 0))
+  draw_g <- function(M) {
+    bbar <- vapply(parts, function(z) {
+      out <- rnormal_glm(
+        n = M, y = as.numeric(z$g$y), x = z$g$Z, mu = z$mu_r,
+        P = matrix(z$P), offset = numeric(nrow(z$g$Z)),
+        wt = rep(1 - rwt, nrow(z$g$Z)), dispersion = 1,
+        f2 = fam_fn$f2, f3 = fam_fn$f3, start = z$mu_r,
+        family = "binomial", link = "logit", Gridtype = 2L,
+        n_envopt = -1L, use_parallel = TRUE, use_opencl = FALSE,
+        verbose = FALSE
+      )
+      mean(out$coefficients[, 1])
+    }, 0)
+    -c0 + sum(P_b * (bbar - c0))
+  }
+  list(P0 = P0, rho = rho, g_exact = g_exact, draw_g = draw_g)
+}
+
+toy <- mc_toy()
+p <- 1
+alpha <- 0.05
+G_exact <- abs(toy$g_exact) / sqrt(toy$P0) / sqrt(1 - toy$rho)
+D_of <- function(G) (G + sqrt(G^2 + 4 * p)) / (2 * sqrt(1 - toy$rho))
+cat(sprintf(paste0("\nF.4 toy: rho = %.4f, exact ||g||_{P0^-1} = %.4g, ",
+                   "exact G = %.4g, exact-gradient D = %.4g\n"),
+            toy$rho, abs(toy$g_exact) / sqrt(toy$P0), G_exact, D_of(G_exact)))
+
+M <- 2000L
+reps <- 60L
+g_hat <- vapply(seq_len(reps), function(r) toy$draw_g(M), 0)
+mse <- mean((g_hat - toy$g_exact)^2) / toy$P0
+G_f4 <- (abs(g_hat) / sqrt(toy$P0) + sqrt(p * toy$rho / (alpha * M))) /
+  sqrt(1 - toy$rho)
+cat(sprintf(paste0("  M = %d, %d reps: E||g_hat - g||^2 = %.3g vs p rho / M ",
+                   "= %.3g; F.4 bound covers exact G in %.0f%% (target >= ",
+                   "%.0f%%)\n"),
+            M, reps, mse, p * toy$rho / M, 100 * mean(G_f4 >= G_exact),
+            100 * (1 - alpha)))
+
+for (M in c(1000L, 10000L, 100000L)) {
+  gh <- toy$draw_g(M)
+  G <- (abs(gh) / sqrt(toy$P0) + sqrt(p * toy$rho / (alpha * M))) /
+    sqrt(1 - toy$rho)
+  cat(sprintf("  M = %6d: D_F4 = %.4g (exact-gradient D %.4g)\n",
+              M, D_of(G), D_of(G_exact)))
+}
+
+## Option validation of the certificate settings
+env2 <- new.env(parent = asNamespace("lmebayesCore"))
+sys.source("R/two_block_measurement_prior.R", envir = env2)
+s <- env2$.two_block_mc_certificate_settings()
+cat(sprintf("\ndefault settings: method %s, M %d, alpha %g\n",
+            s$method, s$M, s$alpha))
+op <- options(lmebayesCore.mc_alpha = 1.5)
+bad <- tryCatch(env2$.two_block_mc_certificate_settings(),
+                error = function(e) conditionMessage(e))
+options(op)
+cat(sprintf("alpha = 1.5 rejected: %s\n", is.character(bad)))
