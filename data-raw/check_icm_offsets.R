@@ -219,14 +219,160 @@ for (M in c(1000L, 10000L, 100000L)) {
               M, D_of(G), D_of(G_exact)))
 }
 
+## --- One Newton step (.rGLMM_mc_newton_step, Appendix F.5) ---------------
+## Same scalar logit toy, ridge centres fixed at the modes m_i at c0 while
+## the population point moves to c: mu_r(c) = (P_b c + rwt (C m + s)) / P.
+## Exact gradient and marginal Hessian P0 - sum_i P_b^2 Var(beta_i | c) by
+## quadrature. The package step from one Monte Carlo batch at c0 should land
+## where the exact gradient is near the noise level sqrt(V / (M P0)).
+newton_toy <- function(J = 8, rwt = 0.25, c0 = 0.3, P_b = 1 / 0.8) {
+  parts <- lapply(seq_len(J), function(j) {
+    g <- make_group(sample(3:40, 1), 1, "logit")
+    nlp0 <- function(b) -(loglik(b, g$y, g$Z, "logit") -
+                            0.5 * P_b * (b - c0)^2)
+    m <- stats::optimize(nlp0, c0 + c(-20, 20), tol = 1e-12)$minimum
+    C <- drop(obs_curv(m, g$y, g$Z, "logit"))
+    list(g = g, m = m, C = C, s = P_b * (m - c0), P = P_b + rwt * C,
+         l_m = loglik(m, g$y, g$Z, "logit"))
+  })
+  mu_r <- function(z, c) (P_b * c + rwt * (z$C * z$m + z$s)) / z$P
+  moments <- function(z, c) {
+    mu <- mu_r(z, c)
+    lp <- function(b) (1 - rwt) * (loglik(b, z$g$y, z$g$Z, "logit") - z$l_m) -
+      0.5 * z$P * (b - mu)^2
+    ctr <- stats::optimize(function(b) -lp(b), mu + c(-20, 20))$minimum
+    f <- function(x) vapply(x, function(b) exp(lp(b) - lp(ctr)), 0)
+    sd <- 1 / sqrt(z$P)
+    lo <- ctr - 15 * sd; hi <- ctr + 15 * sd
+    w0 <- stats::integrate(f, lo, hi, rel.tol = 1e-11)$value
+    m1 <- stats::integrate(function(x) x * f(x), lo, hi, rel.tol = 1e-11)$value / w0
+    m2 <- stats::integrate(function(x) x^2 * f(x), lo, hi, rel.tol = 1e-11)$value / w0
+    c(mean = m1, var = m2 - m1^2)
+  }
+  P0 <- 1 + J * P_b
+  rho <- sum(vapply(parts, function(z) P_b^2 / z$P, 0)) / P0
+  exact <- function(c) {
+    mv <- vapply(parts, moments, c(mean = 0, var = 0), c = c)
+    c(g = -c + sum(P_b * (mv["mean", ] - c)),
+      H = P0 - sum(P_b^2 * mv["var", ]))
+  }
+  batch <- function(c, M) {
+    mv <- vapply(parts, function(z) {
+      mu <- mu_r(z, c)
+      out <- rnormal_glm(
+        n = M, y = as.numeric(z$g$y), x = z$g$Z, mu = mu,
+        P = matrix(z$P), offset = numeric(nrow(z$g$Z)),
+        wt = rep(1 - rwt, nrow(z$g$Z)), dispersion = 1,
+        f2 = fam_fn$f2, f3 = fam_fn$f3, start = mu,
+        family = "binomial", link = "logit", Gridtype = 2L,
+        n_envopt = -1L, use_parallel = TRUE, use_opencl = FALSE,
+        verbose = FALSE
+      )
+      b <- out$coefficients[, 1]
+      c(mean = mean(b), var = stats::var(b))
+    }, c(mean = 0, var = 0))
+    list(g = -c + sum(P_b * (mv["mean", ] - c)),
+         V = matrix(sum(P_b^2 * mv["var", ])), M = M)
+  }
+  list(P0 = P0, rho = rho, c0 = c0, exact = exact, batch = batch)
+}
+
+nt_toy <- newton_toy()
+ex0 <- nt_toy$exact(nt_toy$c0)
+c1_exact <- nt_toy$c0 + ex0[["g"]] / ex0[["H"]]
+ex1 <- nt_toy$exact(c1_exact)
+cat(sprintf(paste0("\nNewton toy: rho = %.4f; exact ||g|| at c0 = %.4g, ",
+                   "after the exact Newton step %.3g\n"),
+            nt_toy$rho, abs(ex0[["g"]]) / sqrt(nt_toy$P0),
+            abs(ex1[["g"]]) / sqrt(nt_toy$P0)))
+ridge_toy <- list(P0 = matrix(nt_toy$P0), lambda_star = nt_toy$rho,
+                  re_names = "g")
+newton_step <- get(".rGLMM_mc_newton_step", envir = env)
+for (M in c(2000L, 20000L)) {
+  mc0 <- nt_toy$batch(nt_toy$c0, M)
+  st <- newton_step(mc0, ridge_toy, list(g = nt_toy$c0), shrink = TRUE)
+  g1 <- nt_toy$exact(st$fixef$g)[["g"]]
+  cat(sprintf(paste0("  M = %5d: V_hat = %.4g (exact %.4g); step %s, ",
+                     "c = %.3f, L = %.3g, sigma = %.3g; c1 = %.5f (exact ",
+                     "Newton %.5f); exact ||g|| at c1 = %.3g vs noise %.3g\n"),
+              M, mc0$V[1, 1], nt_toy$P0 - ex0[["H"]], st$step, st$c, st$L,
+              st$sigma, st$fixef$g, c1_exact,
+              abs(g1) / sqrt(nt_toy$P0), sqrt(mc0$V[1, 1] / (M * nt_toy$P0))))
+}
+
+## Start guard (.rGLMM_certified_start)
+cert_start <- get(".rGLMM_certified_start", envir = env)
+r_g <- list(m_convergence = 10L, start_fixef = list(g = 2))
+cat(sprintf("certified start returned from the ICM start: %s\n",
+            identical(cert_start(r_g, list(g = 1), list(g = 1), FALSE),
+                      list(g = 2))))
+guard <- tryCatch(cert_start(r_g, list(g = 1.5), list(g = 1), FALSE),
+                  error = function(e) conditionMessage(e))
+cat(sprintf("start changed from the ICM point rejected: %s\n",
+            is.character(guard)))
+
+## --- M from a target percentage (.rGLMM_mc_plan_M) ------------------------
+## book_banning inputs. At zero true gradient the whitened g_hat is
+## sqrt(rho / M) z, z ~ N(0, I_p) (the worst-case variance p rho / M); the
+## share of reps whose F.4 count is within pct of the best case should be
+## about 1 - alpha or more.
+rho_bb <- 0.9762; p_bb <- 7; tau_bb <- 0.01; alpha_bb <- 0.05; pct_bb <- 0.01
+pl <- env$.rGLMM_mc_plan_M(rho_bb, p_bb, tau_bb, alpha_bb, pct_bb, 1e6)
+cat(sprintf(paste0("\nplanned M = %d (capped %s); m_best = %d, m_zero = %d ",
+                   "(%.2f%% above; target %g%%)\n"),
+            pl$M, pl$capped, pl$m_best, pl$m_zero,
+            100 * (pl$m_zero / pl$m_best - 1), 100 * pct_bb))
+pl_cap <- env$.rGLMM_mc_plan_M(rho_bb, p_bb, tau_bb, alpha_bb, pct_bb, 20000)
+cat(sprintf("cap 20000: M = %d, capped %s, m_zero = %d (%.2f%% above)\n",
+            pl_cap$M, pl_cap$capped, pl_cap$m_zero,
+            100 * (pl_cap$m_zero / pl_cap$m_best - 1)))
+a_bb <- sqrt(1 - rho_bb)
+cap_sweeps <- get(".two_block_cap_inner_sweeps", envir = env)
+m_f4_zero <- function(M) {
+  z <- sqrt(sum(stats::rnorm(p_bb)^2))
+  G <- (sqrt(rho_bb / M) * z + sqrt(p_bb * rho_bb / (alpha_bb * M))) / a_bb
+  D <- (G + sqrt(G^2 + 4 * p_bb)) / (2 * a_bb)
+  cap_sweeps(env$.rGLMM_k_from_D(D, rho_bb, tau_bb) + 1L)
+}
+m_sim <- replicate(5000, m_f4_zero(pl$M))
+cat(sprintf(paste0("zero-gradient reps within %g%% of best case: %.1f%% ",
+                   "(target >= %.0f%%); count range %d-%d\n"),
+            100 * pct_bb, 100 * mean(m_sim <= (1 + pct_bb) * pl$m_best),
+            100 * (1 - alpha_bb), min(m_sim), max(m_sim)))
+
 ## Option validation of the certificate settings
 env2 <- new.env(parent = asNamespace("lmebayesCore"))
 sys.source("R/two_block_measurement_prior.R", envir = env2)
 s <- env2$.two_block_mc_certificate_settings()
-cat(sprintf("\ndefault settings: method %s, M %d, alpha %g\n",
-            s$method, s$M, s$alpha))
-op <- options(lmebayesCore.mc_alpha = 1.5)
+cat(sprintf(paste0("\ndefault settings: method %s, M %d, alpha %g, ",
+                   "target_pct %g, M_max %d\n"),
+            s$method, s$M, s$alpha, s$target_pct, s$M_max))
+op <- options(lmebayesCore.mc_certificate = "use")
+cat(sprintf("method \"use\" accepted: %s\n",
+            identical(env2$.two_block_mc_certificate_settings()$method, "use")))
+options(op)
+op <- options(lmebayesCore.mc_target_pct = NA)
+cat(sprintf("target_pct = NA gives fixed M: %s\n",
+            is.null(env2$.two_block_mc_certificate_settings()$target_pct)))
+options(op)
+for (bad_opt in list(list(lmebayesCore.mc_alpha = 1.5),
+                     list(lmebayesCore.mc_target_pct = 2),
+                     list(lmebayesCore.mc_M_max = 0.5))) {
+  op <- options(bad_opt)
+  bad <- tryCatch(env2$.two_block_mc_certificate_settings(),
+                  error = function(e) conditionMessage(e))
+  options(op)
+  cat(sprintf("%s = %s rejected: %s\n", names(bad_opt), bad_opt[[1]],
+              is.character(bad)))
+}
+cat(sprintf("default newton %s, newton_shrink %s\n", s$newton, s$newton_shrink))
+op <- options(lmebayesCore.mc_newton = TRUE)
 bad <- tryCatch(env2$.two_block_mc_certificate_settings(),
                 error = function(e) conditionMessage(e))
+cat(sprintf("mc_newton = TRUE with mc_certificate \"off\" rejected: %s\n",
+            is.character(bad)))
+options(lmebayesCore.mc_certificate = "compare")
+cat(sprintf("mc_newton = TRUE with \"compare\" accepted: %s\n",
+            isTRUE(env2$.two_block_mc_certificate_settings()$newton)))
 options(op)
-cat(sprintf("alpha = 1.5 rejected: %s\n", is.character(bad)))
+options(lmebayesCore.mc_certificate = NULL)

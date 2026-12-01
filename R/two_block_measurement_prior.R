@@ -208,17 +208,31 @@
 }
 
 #' Settings of the Monte Carlo certificate (Proposition F.4)
-#' @return List with \code{method} (\code{"off"}, the default, or
-#'   \code{"compare"}, from option \code{lmebayesCore.mc_certificate}),
-#'   \code{M} (draws per group, option \code{lmebayesCore.mc_M}, default
-#'   10000) and \code{alpha} (option \code{lmebayesCore.mc_alpha}, default
-#'   0.05).
+#' @return List with \code{method} (from option
+#'   \code{lmebayesCore.mc_certificate}: \code{"off"}, the default;
+#'   \code{"compare"}, which reports the certificate; or \code{"use"}, which
+#'   also runs the count from \code{min(D_F4, D_Cor4.8)}, certified as
+#'   \code{TV <= tv_tol} with confidence \code{1 - alpha}),
+#'   \code{M} (fixed draws per group, option \code{lmebayesCore.mc_M},
+#'   default 10000, used when \code{target_pct} is \code{NULL}),
+#'   \code{target_pct} (option \code{lmebayesCore.mc_target_pct}, default
+#'   0.01: M is planned for this fraction above the best-case sweep count at
+#'   zero gradient; the option set to \code{NA} gives \code{NULL}, since
+#'   setting an option to \code{NULL} removes it), \code{M_max} (option \code{lmebayesCore.mc_M_max},
+#'   default 1e6, the cap on the planned M), \code{alpha} (option
+#'   \code{lmebayesCore.mc_alpha}, default 0.05), \code{newton} (option
+#'   \code{lmebayesCore.mc_newton}, default \code{FALSE}: one Newton step
+#'   from the ICM point, certified by a fresh batch; needs \code{method}
+#'   \code{"compare"} or \code{"use"}) and \code{newton_shrink} (option
+#'   \code{lmebayesCore.mc_newton_shrink}, default \code{TRUE}: the step is
+#'   scaled by \code{max(0, 1 - sigma^2 / L^2)}).
 #' @noRd
 .two_block_mc_certificate_settings <- function() {
   m <- getOption("lmebayesCore.mc_certificate", "off")
-  if (!is.character(m) || length(m) != 1L || !m %in% c("off", "compare")) {
-    stop("option lmebayesCore.mc_certificate must be \"off\" or \"compare\".",
-         call. = FALSE)
+  if (!is.character(m) || length(m) != 1L ||
+      !m %in% c("off", "compare", "use")) {
+    stop("option lmebayesCore.mc_certificate must be \"off\", \"compare\" ",
+         "or \"use\".", call. = FALSE)
   }
   M <- getOption("lmebayesCore.mc_M", 10000L)
   if (!is.numeric(M) || length(M) != 1L || !is.finite(M) || M < 1 ||
@@ -230,7 +244,37 @@
       alpha <= 0 || alpha >= 1) {
     stop("option lmebayesCore.mc_alpha must be in (0, 1).", call. = FALSE)
   }
-  list(method = m, M = as.integer(M), alpha = as.numeric(alpha))
+  pct <- getOption("lmebayesCore.mc_target_pct", 0.01)
+  if (length(pct) == 1L && is.na(pct)) {
+    pct <- NULL
+  }
+  if (!is.null(pct) && (!is.numeric(pct) || length(pct) != 1L ||
+                        !is.finite(pct) || pct <= 0 || pct >= 1)) {
+    stop("option lmebayesCore.mc_target_pct must be NA or in (0, 1).",
+         call. = FALSE)
+  }
+  M_max <- getOption("lmebayesCore.mc_M_max", 1e6)
+  if (!is.numeric(M_max) || length(M_max) != 1L || !is.finite(M_max) ||
+      M_max < 1 || M_max != round(M_max)) {
+    stop("option lmebayesCore.mc_M_max must be a positive integer.",
+         call. = FALSE)
+  }
+  newton <- getOption("lmebayesCore.mc_newton", FALSE)
+  if (!is.logical(newton) || length(newton) != 1L || is.na(newton)) {
+    stop("option lmebayesCore.mc_newton must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (newton && identical(m, "off")) {
+    stop("option lmebayesCore.mc_newton = TRUE needs ",
+         "lmebayesCore.mc_certificate = \"compare\" or \"use\".", call. = FALSE)
+  }
+  shrink <- getOption("lmebayesCore.mc_newton_shrink", TRUE)
+  if (!is.logical(shrink) || length(shrink) != 1L || is.na(shrink)) {
+    stop("option lmebayesCore.mc_newton_shrink must be TRUE or FALSE.",
+         call. = FALSE)
+  }
+  list(method = m, M = as.integer(M), alpha = as.numeric(alpha),
+       target_pct = if (is.null(pct)) NULL else as.numeric(pct),
+       M_max = as.integer(M_max), newton = newton, newton_shrink = shrink)
 }
 
 #' Group modes at a fixed population point

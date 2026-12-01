@@ -560,30 +560,100 @@ NULL
       icm_residual   = icm$residual
     )
   }
+  if (!is.null(ridge)) {
+    ridge$start_fixef <- fixef_mode
+    ridge$start_label <- "ICM point"
+  }
   mc_set <- .two_block_mc_certificate_settings()
-  if (identical(mc_set$method, "compare") && !is.null(ridge) &&
-      is.finite(ridge$m_convergence) && !isTRUE(any_non_normal)) {
-    ridge$mc <- .rGLMM_mc_certificate(
-      design         = design,
-      dispprior_list = dispprior_list,
-      pfamily_list   = pfamily_list,
-      family         = family,
-      re_names       = re_names,
-      group_levels   = group_levels,
-      index_map      = .two_block_index_map(
-        design       = design,
-        re_names     = re_names,
-        group_levels = group_levels,
-        fixef_start  = fixef_mode
-      ),
-      fixef_mode     = fixef_mode,
-      b_start        = b_start,
-      rwt            = rwt,
-      ridge          = ridge,
-      M              = mc_set$M,
-      alpha          = mc_set$alpha,
-      tv_tol         = tv_tol
+  if (mc_set$method %in% c("compare", "use") && !is.null(ridge) &&
+      is.finite(ridge$m_convergence) && !isTRUE(any_non_normal) &&
+      is.finite(ridge$lambda_star) && ridge$lambda_star > 0 &&
+      ridge$lambda_star < 1) {
+    mc_plan <- if (is.null(mc_set$target_pct)) {
+      NULL
+    } else {
+      .rGLMM_mc_plan_M(ridge$lambda_star, ridge$q, tv_tol, mc_set$alpha,
+                       mc_set$target_pct, mc_set$M_max)
+    }
+    mc_M <- if (is.null(mc_plan)) mc_set$M else mc_plan$M
+    mc_index_map <- .two_block_index_map(
+      design       = design,
+      re_names     = re_names,
+      group_levels = group_levels,
+      fixef_start  = fixef_mode
     )
+    mc_batch <- function(fixef, want_V) {
+      .rGLMM_mc_certificate(
+        design         = design,
+        dispprior_list = dispprior_list,
+        pfamily_list   = pfamily_list,
+        family         = family,
+        re_names       = re_names,
+        group_levels   = group_levels,
+        index_map      = mc_index_map,
+        fixef_mode     = fixef_mode,
+        b_start        = b_start,
+        rwt            = rwt,
+        ridge          = ridge,
+        M              = mc_M,
+        alpha          = mc_set$alpha,
+        tv_tol         = tv_tol,
+        fixef          = fixef,
+        want_V         = want_V
+      )
+    }
+    ridge$mc <- mc_batch(fixef_mode, want_V = mc_set$newton)
+    if (!is.null(ridge$mc)) {
+      ridge$mc$target_pct <- mc_set$target_pct
+      ridge$mc$M_max      <- mc_set$M_max
+      ridge$mc$capped     <- if (is.null(mc_plan)) NA else mc_plan$capped
+      ridge$mc$m_zero     <- if (is.null(mc_plan)) NA_integer_ else mc_plan$m_zero
+      ## Candidates: min(Cor. 4.8, F.4) at the ICM point; after a Newton
+      ## step, min(Cor. 4.8 at the ICM point, F.4 at the new point from a
+      ## fresh batch). The step is decided from the ICM batch alone, so one
+      ## Monte Carlo certificate is used either way and alpha is unchanged.
+      cand_D <- ridge$mc$D_min
+      cand_m <- ridge$mc$m_min
+      cand_start <- fixef_mode
+      cand_label <- "ICM point"
+      if (mc_set$newton) {
+        nt <- .rGLMM_mc_newton_step(ridge$mc, ridge, fixef_mode,
+                                    shrink = mc_set$newton_shrink)
+        if (nt$step) {
+          nt$mc <- mc_batch(nt$fixef, want_V = TRUE)
+          nt$noise <- sqrt(max(sum(diag(solve(ridge$P0, nt$mc$V))), 0) /
+                             mc_M)
+          cand_D <- nt$mc$D_min
+          cand_m <- nt$mc$m_min
+          if (nt$mc$D < ridge$D) {
+            cand_start <- nt$fixef
+            cand_label <- "Newton point"
+          }
+          if (nt$mc$g_norm > 3 * nt$noise) {
+            warning(sprintf(paste0(
+              "Newton step undershot: ||g_hat|| at the new point is %.3g, ",
+              "%.1f times its noise level %.3g."),
+              nt$mc$g_norm, nt$mc$g_norm / nt$noise, nt$noise),
+              call. = FALSE)
+          }
+        }
+        ridge$newton <- nt
+      }
+      ridge$mc_choice <- list(D = cand_D, m = cand_m, label = cand_label)
+      ## Bounds from D_min hold with confidence 1 - alpha over the
+      ## certification draws.
+      ridge$mc_used <- identical(mc_set$method, "use") && is.finite(cand_m)
+      if (ridge$mc_used) {
+        ridge$D_cor48 <- ridge$D
+        ridge$m_cor48 <- ridge$m_convergence
+        ridge$k_cor48 <- ridge$k
+        ridge$D <- cand_D
+        ridge$m_convergence <- as.integer(cand_m)
+        ridge$k <- ridge$m_convergence - 1L
+        ridge$start_fixef <- cand_start
+        ridge$start_label <- cand_label
+      }
+    }
   }
 
   p_dim            <- sum(vapply(fixef_mode, length, integer(1L)))
@@ -702,15 +772,30 @@ NULL
         sprintf("Cor. 4.7/4.8 with Prop. F.3 offsets, ICM start, ||r|| = %.2g",
                 ridge$r_norm)
       }
-      cat(sprintf(
-        paste0(
-          "--- %s: ridge bound [%s, rwt = %g, main stage]%s:\n",
-          "    lambda*_ridge = %s, q = %s, sum q_j = %d, G = %.3g, D = %.3g",
-          " => m_ridge = %s ---\n\n"
-        ),
-        engine_label, route_txt, ridge$rwt, ing_note, lam_txt, q_txt,
-        as.integer(ridge$sum_q), ridge$G, ridge$D, m_txt
-      ))
+      if (isTRUE(ridge$mc_used)) {
+        cat(sprintf(
+          paste0(
+            "--- %s: ridge bound [%s, rwt = %g, main stage]%s:\n",
+            "    lambda*_ridge = %s, q = %s, sum q_j = %d, G = %.3g, D = %.3g",
+            " => m_cor48 = %d; Prop. F.4 in use (confidence %g, start at ",
+            "the %s): D = %.3g => m_ridge = %s ---\n\n"
+          ),
+          engine_label, route_txt, ridge$rwt, ing_note, lam_txt, q_txt,
+          as.integer(ridge$sum_q), ridge$G, ridge$D_cor48,
+          as.integer(ridge$m_cor48), 1 - ridge$mc$alpha, ridge$start_label,
+          ridge$D, m_txt
+        ))
+      } else {
+        cat(sprintf(
+          paste0(
+            "--- %s: ridge bound [%s, rwt = %g, main stage]%s:\n",
+            "    lambda*_ridge = %s, q = %s, sum q_j = %d, G = %.3g, D = %.3g",
+            " => m_ridge = %s ---\n\n"
+          ),
+          engine_label, route_txt, ridge$rwt, ing_note, lam_txt, q_txt,
+          as.integer(ridge$sum_q), ridge$G, ridge$D, m_txt
+        ))
+      }
     }
     if (run_pilot && !is.null(mode_gap_max) && !is.null(m_pilot_from_gap)) {
       cat(sprintf(
@@ -798,15 +883,53 @@ NULL
       m_adm <- .two_block_cap_inner_sweeps(
         .rGLMM_k_from_D(D_adm, rho_r, tv_tol) + 1L
       )
+      M_txt <- format(mc$M, big.mark = ",", scientific = FALSE)
+      plan_txt <- if (is.null(mc$target_pct)) {
+        "fixed"
+      } else if (isTRUE(mc$capped)) {
+        sprintf("cap; target %g%% not reached, %.1f%% at zero gradient",
+                100 * mc$target_pct, 100 * (mc$m_zero / m_adm - 1))
+      } else {
+        sprintf("for %g%% above best case at zero gradient [cap %s]",
+                100 * mc$target_pct,
+                format(mc$M_max, big.mark = ",", scientific = FALSE))
+      }
+      nt <- ridge$newton
+      newton_txt <- if (is.null(nt)) {
+        ""
+      } else if (!nt$step) {
+        sprintf(paste0("; Newton step not taken (L = %.3g <= sqrt(2) ",
+                       "sigma = %.3g)"), nt$L, sqrt(2) * nt$sigma)
+      } else {
+        sprintf(paste0("; Newton step (L = %.3g, sigma = %.3g, c = %.3f, ",
+                       "%d eigenvalues floored; fresh batch %s) F.4 at the ",
+                       "new point m = %d (D = %.4g, ||g_hat|| = %.3g vs ",
+                       "noise %.3g)"),
+                nt$L, nt$sigma, nt$c, as.integer(nt$n_floored),
+                .rGLMM_format_secs(nt$mc$secs), nt$mc$m, nt$mc$D,
+                nt$mc$g_norm, nt$noise)
+      }
+      ch <- ridge$mc_choice
+      run_txt <- if (isTRUE(ridge$mc_used)) {
+        sprintf(paste0("running min(F.4, Cor. 4.8) m = %d (D = %.4g, ",
+                       "start at the %s; Cor. 4.8 alone m = %d, D = %.4g)"),
+                as.integer(ridge$m_convergence), ridge$D, ridge$start_label,
+                as.integer(ridge$m_cor48), ridge$D_cor48)
+      } else {
+        sprintf(paste0("min with Cor. 4.8 m = %d (start at the %s); ",
+                       "running Cor. 4.8 m = %d (D = %.4g)"),
+                as.integer(ch$m), ch$label, as.integer(ridge$m_convergence),
+                ridge$D)
+      }
       message(sprintf(
         paste0("[plan] sweep counts: best case (admissible start) m = %d ",
-               "(D = %.4g); Prop. F.4 Monte Carlo (M = %d, alpha = %g) ",
-               "m = %d (D = %.4g, ||g_hat|| = %.3g, slack = %.3g; ",
-               "TV <= %g with confidence %g; %s); min with Cor. 4.8 m = %d; ",
-               "running Cor. 4.8 m = %d (D = %.4g)"),
-        m_adm, D_adm, mc$M, mc$alpha, mc$m, mc$D, mc$g_norm, mc$slack,
-        tv_tol, 1 - mc$alpha, .rGLMM_format_secs(mc$secs), mc$m_min,
-        as.integer(ridge$m_convergence), ridge$D
+               "(D = %.4g); Prop. F.4 Monte Carlo (M = %s %s, alpha = %g; ",
+               "%s) m = %d (D = %.4g, ||g_hat|| = %.3g, slack = %.3g; ",
+               "TV <= %g with confidence %g); gradient alone (estimate, no ",
+               "slack) m = %d%s; %s"),
+        m_adm, D_adm, M_txt, plan_txt, mc$alpha,
+        .rGLMM_format_secs(mc$secs), mc$m, mc$D, mc$g_norm, mc$slack,
+        tv_tol, 1 - mc$alpha, mc$m_grad, newton_txt, run_txt
       ))
     }
   }
@@ -975,6 +1098,8 @@ NULL
     }
   }
 
+  fixef_init <- .rGLMM_certified_start(ridge, fixef_init, fixef_mode,
+                                       any_non_normal)
   main_raw <- sweep_fn_use(
     n_chains       = n,
     start_fixef    = fixef_init,
@@ -1725,6 +1850,45 @@ NULL
   )
 }
 
+#' Draws per group for the Monte Carlo certificate from a target percentage
+#'
+#' Plans \code{M} so that, at zero true gradient, the Proposition F.4 count
+#' is at most \code{pct} above the best case (admissible start,
+#' \code{D = sqrt(p / (1 - rho))}) with probability about \code{1 - alpha}.
+#' The best case allows \code{pct * m_best} extra sweeps, i.e. \code{D} up to
+#' \code{r = rho^(-pct m_best)} times larger, which by Lemma 4.5 is a
+#' numerator \code{||g_hat|| + slack <= 2 sqrt(p (1 - rho)) sinh(log r)}.
+#' The slack is the certificate's \code{sqrt(p rho / (alpha M))}; the noise
+#' \code{||g_hat||} uses the normal approximation, its \code{1 - alpha} point
+#' being \code{sqrt(p rho / M) sqrt(qchisq(1 - alpha, p) / p)} at the
+#' worst-case variance \code{p rho / M}. This only chooses \code{M}; the
+#' certificate keeps the Markov slack.
+#' @param rho Ridge rate in \code{(0, 1)}.
+#' @param p Dimension of \eqn{\gamma}.
+#' @param tv_tol Total-variation tolerance.
+#' @param alpha Confidence parameter in \code{(0, 1)}.
+#' @param pct Target fraction above the best case, in \code{(0, 1)}.
+#' @param M_max Cap on \code{M}.
+#' @return List with \code{M}, \code{capped} (the cap was binding),
+#'   \code{m_best}, and \code{m_zero}, the count at zero gradient with this
+#'   \code{M} and the planning noise level.
+#' @noRd
+.rGLMM_mc_plan_M <- function(rho, p, tv_tol, alpha, pct, M_max) {
+  m_of <- function(D) {
+    .two_block_cap_inner_sweeps(.rGLMM_k_from_D(D, rho, tv_tol) + 1L)
+  }
+  a <- sqrt(1 - rho)
+  m_best <- m_of(sqrt(p) / a)
+  cfac <- 1 / sqrt(alpha) + sqrt(stats::qchisq(1 - alpha, p) / p)
+  ln_r <- pct * m_best * log(1 / rho)
+  N_tgt <- 2 * sqrt(p) * a * sinh(ln_r)
+  M_need <- ceiling(p * rho * cfac^2 / N_tgt^2)
+  M <- as.integer(min(M_need, M_max))
+  G <- sqrt(p * rho / M) * cfac / a
+  D <- (G + sqrt(G^2 + 4 * p)) / (2 * a)
+  list(M = M, capped = M_need > M_max, m_best = m_best, m_zero = m_of(D))
+}
+
 #' Monte Carlo gradient certificate at the ICM point (Proposition F.4)
 #'
 #' Draws \code{M} exact samples from each group's ridge conditional at the
@@ -1737,7 +1901,15 @@ NULL
 #' \code{D} and the sweep count then follow Lemma 4.5 and Corollary 4.6 as in
 #' \code{.rGLMM_k_prop56}. On that event the count certifies
 #' \code{TV <= tv_tol}; \code{alpha} is a confidence level, not part of the
-#' TV bound. The ICM point is fixed before any draw, so one batch is valid.
+#' TV bound. The point is fixed before its batch is drawn, so one batch is
+#' valid; a point chosen from another batch needs a fresh one.
+#'
+#' With \code{want_V}, also returns
+#' \code{V_hat = sum_i A_i' Cov_hat_i A_i}, the Monte Carlo covariance of the
+#' gamma-score (Appendix F.5), from the per-group sample covariances in the
+#' stored \code{b} columns that \code{b_bar} uses; column \code{k} of
+#' \code{A_i'} is \code{X_k[i, ] / tau2_k} in gamma_k's rows, as in
+#' \code{.two_block_icm_residual}.
 #' @param design,dispprior_list,pfamily_list,family,re_names,group_levels As
 #'   in \code{rGLMM_reg}'s driver.
 #' @param index_map Result of \code{.two_block_index_map()}.
@@ -1748,16 +1920,23 @@ NULL
 #' @param M Draws per group.
 #' @param alpha Confidence parameter in \code{(0, 1)}.
 #' @param tv_tol Total-variation tolerance.
-#' @return List with \code{M}, \code{alpha}, \code{g_norm}
+#' @param fixef Population point of the batch (same structure as
+#'   \code{fixef_mode}); the ridge stays centred at \code{b_start}.
+#' @param want_V Also return \code{V_hat}.
+#' @return List with \code{M}, \code{alpha}, \code{g} (\code{g_hat}, stacked
+#'   in \code{ridge$re_names} order), \code{g_norm}
 #'   (\code{||g_hat||_{P0^-1}}), \code{slack} (\code{sqrt(p rho / (alpha M))}),
-#'   \code{G}, \code{D}, \code{m}, \code{D_min} and \code{m_min} (with
-#'   \code{min(D, ridge$D)}), and \code{secs}; \code{NULL} when the ridge
-#'   rate is unusable.
+#'   \code{G}, \code{D}, \code{m}, \code{m_grad} (the count from
+#'   \code{||g_hat||} alone, without the slack: a noisy estimate of the
+#'   exact-gradient count, not certified), \code{D_min} and \code{m_min} (with
+#'   \code{min(D, ridge$D)}), \code{V} (\code{NULL} unless \code{want_V}),
+#'   \code{fixef} and \code{secs}; \code{NULL} when the ridge rate is
+#'   unusable.
 #' @noRd
 .rGLMM_mc_certificate <- function(design, dispprior_list, pfamily_list,
                                   family, re_names, group_levels, index_map,
                                   fixef_mode, b_start, rwt, ridge, M, alpha,
-                                  tv_tol) {
+                                  tv_tol, fixef = fixef_mode, want_V = FALSE) {
   rho <- ridge$lambda_star
   if (is.null(ridge$P0) || !is.finite(rho) || rho >= 1 || rho < 0) {
     return(NULL)
@@ -1767,13 +1946,14 @@ NULL
                           re_names, index_map)
   spec <- .two_block_ridge_attach(spec, b_start, rwt, re_names, group_levels)
   spec$wt1 <- spec$wt1 * (1 - rwt)
-  state <- .two_block_init(1L, fixef_mode, b_start, spec, design, re_names,
+  state <- .two_block_init(1L, fixef, b_start, spec, design, re_names,
                            group_levels)
   mu_D <- .two_block_groups_prior_mean(spec, state$fixef, 1L)
   ridge_on <- isTRUE(spec$ridge)
   mu <- if (ridge_on) .two_block_groups_ridge_mean(spec, mu_D) else mu_D
   J <- length(spec$obs_rows)
   coef_bar <- matrix(0, J, ncol(spec$D))
+  cov_b <- if (want_V) vector("list", J) else NULL
   for (j in seq_len(J)) {
     r <- spec$obs_rows[[j]]
     out <- .rNormalGLM_cpp(
@@ -1796,7 +1976,11 @@ NULL
       use_opencl   = FALSE,
       verbose      = FALSE
     )
-    coef_bar[j, ] <- colMeans(as.matrix(out$coefficients))
+    draws <- as.matrix(out$coefficients)
+    coef_bar[j, ] <- colMeans(draws)
+    if (want_V) {
+      cov_b[[j]] <- stats::cov(draws[, spec$d_col, drop = FALSE])
+    }
   }
   b_bar <- .two_block_groups_place(spec, coef_bar)
   dimnames(b_bar) <- list(group_levels, re_names)
@@ -1807,11 +1991,28 @@ NULL
     x_hyper           = design$W,
     family            = family
   )
-  g_hat <- .two_block_icm_residual(design, mpl, fixef_mode, b_bar)
+  g_hat <- .two_block_icm_residual(design, mpl, fixef, b_bar)
   g <- unlist(g_hat[ridge$re_names], use.names = FALSE)
   if (length(g) != nrow(ridge$P0)) {
     stop("Monte Carlo gradient does not match the dimension of gamma.",
          call. = FALSE)
+  }
+  V <- NULL
+  if (want_V) {
+    q_dim <- length(g)
+    len <- vapply(ridge$re_names, function(k) length(g_hat[[k]]), integer(1L))
+    rows <- split(seq_len(q_dim), rep(seq_along(len), len))
+    V <- matrix(0, q_dim, q_dim)
+    for (j in seq_len(J)) {
+      A <- matrix(0, q_dim, length(re_names))
+      for (a in seq_along(ridge$re_names)) {
+        k <- ridge$re_names[a]
+        A[rows[[a]], match(k, re_names)] <-
+          design$W[[k]][j, ] / mpl$pop.prior_list[[k]]$dispersion
+      }
+      V <- V + A %*% cov_b[[j]] %*% t(A)
+    }
+    V <- 0.5 * (V + t(V))
   }
   g_norm <- sqrt(max(as.numeric(crossprod(g, solve(ridge$P0, g))), 0))
   p <- if (is.finite(ridge$q)) ridge$q else nrow(ridge$P0)
@@ -1822,18 +2023,100 @@ NULL
   m_of <- function(D) {
     .two_block_cap_inner_sweeps(.rGLMM_k_from_D(D, rho, tv_tol) + 1L)
   }
+  G_grad <- g_norm / sqrt(1 - rho)
+  D_grad <- (G_grad + sqrt(G_grad^2 + 4 * p)) / (2 * sqrt(1 - rho))
   list(
     M      = M,
     alpha  = alpha,
+    g      = g,
     g_norm = g_norm,
     slack  = slack,
     G      = G,
     D      = D,
     m      = m_of(D),
+    m_grad = m_of(D_grad),
     D_min  = D_min,
     m_min  = m_of(D_min),
+    V      = V,
+    fixef  = fixef,
     secs   = proc.time()[["elapsed"]] - t0
   )
+}
+
+#' One Newton step from the ICM point (Appendix F.5)
+#'
+#' From the batch at the ICM point: the marginal Hessian
+#' \code{H_hat = P0 - V_hat}, floored by clamping the eigenvalues of
+#' \code{P0^{-1/2} H_hat P0^{-1/2}} to \code{[1 - rho, 1]} (Lemma A.7(2)),
+#' the step \code{Delta = H_hat^{-1} g_hat}, its length
+#' \code{L = ||Delta||_{P0}} and noise
+#' \code{sigma^2 = tr(P0 H_hat^{-1} V_hat H_hat^{-1}) / M}. The step is taken
+#' only when \code{L > sqrt(2) sigma}, scaled by
+#' \code{c = max(0, 1 - sigma^2 / L^2)} with \code{shrink}. The decision uses
+#' this batch only; the new point needs its own, fresh batch to be
+#' certified.
+#' @param mc Result of \code{.rGLMM_mc_certificate} with \code{want_V}.
+#' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}.
+#' @param fixef Population point of \code{mc} (named list, stored order).
+#' @param shrink Scale the step by \code{c}.
+#' @return List with \code{L}, \code{sigma}, \code{step} (logical), \code{c},
+#'   \code{n_floored} (eigenvalues clamped), \code{delta} (the unscaled step,
+#'   stacked in \code{ridge$re_names} order) and \code{fixef} (the new point,
+#'   or \code{fixef} when no step is taken).
+#' @noRd
+.rGLMM_mc_newton_step <- function(mc, ridge, fixef, shrink = TRUE) {
+  P0 <- ridge$P0
+  rho <- ridge$lambda_star
+  R <- chol(P0)
+  Ri <- backsolve(R, diag(nrow(P0)))
+  S <- crossprod(Ri, (P0 - mc$V) %*% Ri)
+  e <- eigen(0.5 * (S + t(S)), symmetric = TRUE)
+  lam <- pmin(pmax(e$values, 1 - rho), 1)
+  n_floored <- sum(lam != e$values)
+  H <- crossprod(R, e$vectors %*% (lam * t(e$vectors)) %*% R)
+  H_inv <- solve(H)
+  delta <- as.numeric(H_inv %*% mc$g)
+  L <- sqrt(max(as.numeric(crossprod(delta, P0 %*% delta)), 0))
+  sigma2 <- max(sum(diag(P0 %*% H_inv %*% mc$V %*% H_inv)) / mc$M, 0)
+  sigma <- sqrt(sigma2)
+  step <- is.finite(L) && L > sqrt(2) * sigma
+  c_step <- if (!step) 0 else if (isTRUE(shrink)) max(0, 1 - sigma2 / L^2) else 1
+  fixef_new <- fixef
+  if (step) {
+    len <- vapply(ridge$re_names, function(k) length(fixef[[k]]), integer(1L))
+    rows <- split(seq_along(delta), rep(seq_along(len), len))
+    for (a in seq_along(ridge$re_names)) {
+      k <- ridge$re_names[a]
+      fixef_new[[k]][] <- as.numeric(fixef[[k]]) + c_step * delta[rows[[a]]]
+    }
+  }
+  list(L = L, sigma = sigma, step = step, c = c_step, n_floored = n_floored,
+       delta = delta, fixef = fixef_new)
+}
+
+#' Main-stage start that the sweep count was certified for
+#'
+#' With a finite ridge count and no ING components, the count is certified
+#' for \code{ridge$start_fixef} (the ICM point, or the Newton point under
+#' \code{lmebayesCore.mc_certificate = "use"}). Stops if the start was
+#' changed from the ICM point by anything else, such as pilot means.
+#' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}, or \code{NULL}.
+#' @param fixef_init Start the driver would use.
+#' @param fixef_mode ICM population point.
+#' @param any_non_normal Any ING population component.
+#' @return The start to use.
+#' @noRd
+.rGLMM_certified_start <- function(ridge, fixef_init, fixef_mode,
+                                   any_non_normal) {
+  if (is.null(ridge) || !is.finite(ridge$m_convergence) ||
+      isTRUE(any_non_normal) || is.null(ridge$start_fixef)) {
+    return(fixef_init)
+  }
+  if (!identical(fixef_init, fixef_mode)) {
+    stop("main-stage start differs from the ICM point; the sweep count is ",
+         "certified only for its own start.", call. = FALSE)
+  }
+  ridge$start_fixef
 }
 
 #' Format v6 batch output for staged \code{fixef.*} naming
