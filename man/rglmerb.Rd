@@ -20,7 +20,11 @@ rglmerb(
   progbar = FALSE,
   sim_method = "DEFAULT",
   simulate = TRUE,
-  rwt = 0.01
+  rwt = 0.01,
+  gradient = FALSE,
+  newton = FALSE,
+  mc_alpha = 0.05,
+  mc_target_pct = 0.01
 )
 }
 \arguments{
@@ -91,6 +95,16 @@ log-likelihood at the posterior mode) is added to the group prior, which
 completes the modified target. \code{rwt} must be below 1 there. Other non-Gaussian models leave the likelihood
 unchanged. The Gaussian
 branch checks it and does not forward it.}
+
+\item{gradient, newton, mc_alpha, mc_target_pct}{Monte Carlo certificate
+for the non-Gaussian main-stage sweep count; see
+\code{\link{rGLMM_reg}}. With the defaults (\code{gradient = FALSE},
+\code{newton = FALSE}) the count is the certified a priori bound.
+\code{gradient = TRUE} runs the possibly shorter count certified as
+\code{TV <= tv_tol} with confidence \code{1 - mc_alpha};
+\code{newton = TRUE} implies it and first takes one Newton step from
+the joint posterior mode. Ignored for \code{gaussian()}, for ING
+population components and when \code{simulate = FALSE}.}
 }
 \value{
 An object of class \code{c("rglmerb", "list")}, with the same
@@ -124,6 +138,10 @@ joint-mode-start count at curvature weights scaled by \code{rwt}
 and that count is the main-stage length.}
 \item{\code{rwt}}{Ridge weight supplied to the call (see the
 \code{rwt} argument for where it is applied).}
+\item{\code{gradient}, \code{newton}, \code{mc_alpha},
+\code{mc_target_pct}}{The Monte Carlo certificate arguments as
+used (\code{gradient} is \code{TRUE} when \code{newton} is;
+\code{mc_target_pct} is \code{NULL} for a fixed number of draws).}
 \item{\code{pilot}}{Present when a pilot stage ran, holding its size
 \code{n}, the \code{chisq} calibration constant, and its
 \code{draws}. Diagnostic only --- these are not posterior draws.}

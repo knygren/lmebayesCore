@@ -9,6 +9,54 @@
   as.numeric(rwt)
 }
 
+#' Validate the Monte Carlo certificate arguments
+#'
+#' \code{newton = TRUE} implies \code{gradient = TRUE}: the Newton step is
+#' taken from the gradient batch. \code{mc_target_pct} \code{NULL} or
+#' \code{NA} means a fixed \code{lmebayesCore.mc_M} draws per group.
+#' @return List with \code{gradient}, \code{newton}, \code{mc_alpha} and
+#'   \code{mc_target_pct} (\code{NULL} for a fixed M).
+#' @noRd
+.lmebayes_validate_mc_args <- function(gradient = FALSE, newton = FALSE,
+                                       mc_alpha = 0.05, mc_target_pct = 0.01) {
+  is_flag <- function(x) is.logical(x) && length(x) == 1L && !is.na(x)
+  if (!is_flag(gradient)) {
+    stop("'gradient' must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is_flag(newton)) {
+    stop("'newton' must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.numeric(mc_alpha) || length(mc_alpha) != 1L ||
+      !is.finite(mc_alpha) || mc_alpha <= 0 || mc_alpha >= 1) {
+    stop("'mc_alpha' must be a single value in (0, 1).", call. = FALSE)
+  }
+  if (length(mc_target_pct) == 1L && is.na(mc_target_pct)) {
+    mc_target_pct <- NULL
+  }
+  if (!is.null(mc_target_pct) &&
+      (!is.numeric(mc_target_pct) || length(mc_target_pct) != 1L ||
+       !is.finite(mc_target_pct) || mc_target_pct <= 0 ||
+       mc_target_pct >= 1)) {
+    stop("'mc_target_pct' must be NULL, NA or a single value in (0, 1).",
+         call. = FALSE)
+  }
+  list(gradient      = gradient || newton,
+       newton        = newton,
+       mc_alpha      = as.numeric(mc_alpha),
+       mc_target_pct = if (is.null(mc_target_pct)) NULL else
+         as.numeric(mc_target_pct))
+}
+
+#' Echo the validated certificate arguments on a fit
+#' @return \code{out} with \code{gradient}, \code{newton}, \code{mc_alpha}
+#'   and \code{mc_target_pct} set (the last may be \code{NULL}).
+#' @noRd
+.lmebayes_attach_mc_args <- function(out, mc_args) {
+  out[c("gradient", "newton", "mc_alpha", "mc_target_pct")] <-
+    mc_args[c("gradient", "newton", "mc_alpha", "mc_target_pct")]
+  out
+}
+
 #' Shared matrix-level arguments for GLMM reg routes
 #' @noRd
 .lmebayes_matrix_args_glmm <- function(
@@ -26,7 +74,8 @@
     weights       = 1,
     offset_missing = FALSE,
     weights_missing = FALSE,
-    rwt           = 0.01
+    rwt           = 0.01,
+    mc_args       = .lmebayes_validate_mc_args()
 ) {
   block1_prior <- .lmebayes_block1_prior_list(prior, group.dispersion = NULL)
 
@@ -41,7 +90,7 @@
     weights_missing = weights_missing
   )
 
-  list(
+  c(list(
     n               = n,
     y               = design$y,
     D               = design$D,
@@ -60,7 +109,7 @@
     stage_verbose   = verbose,
     collect_block1  = collect_block1,
     rwt             = rwt
-  )
+  ), mc_args)
 }
 
 #' @noRd
@@ -79,7 +128,8 @@
     weights       = 1,
     offset_missing = FALSE,
     weights_missing = FALSE,
-    rwt           = 0.01
+    rwt           = 0.01,
+    mc_args       = .lmebayes_validate_mc_args()
 ) {
   route_key <- .lmebayes_reg_route_key(
     family         = family,
@@ -102,7 +152,8 @@
     weights        = weights,
     offset_missing = offset_missing,
     weights_missing = weights_missing,
-    rwt            = rwt
+    rwt            = rwt,
+    mc_args        = mc_args
   )
   out <- do.call(route$export_fn, args)
   disp_none <- list(mode = "none")

@@ -116,6 +116,25 @@
 #'   posterior mode is added to the group prior.
 #'   \code{rwt} must be below 1 there. \code{rGLMM_reg_estimated_vcov}
 #'   leaves the likelihood unchanged.
+#' @param gradient Logical, default \code{FALSE}. With the default the
+#'   main stage runs the certified count from the a priori gradient bound
+#'   (Corollary 4.8). \code{TRUE} estimates the marginal gradient at the
+#'   joint posterior mode by Monte Carlo and runs the count from the smaller
+#'   of that and the Proposition F.4 bound, certified as
+#'   \code{TV <= tv_tol} with confidence \code{1 - mc_alpha}. Applies only
+#'   to non-Gaussian families with all population components
+#'   \code{dNormal} and a non-\code{NULL} \code{tv_tol}; ignored otherwise.
+#' @param newton Logical, default \code{FALSE}. \code{TRUE} (which implies
+#'   \code{gradient = TRUE}) takes one Newton step towards the marginal mode
+#'   from the gradient batch, certifies the new start with a fresh batch,
+#'   and starts the main stage there when that gives the smaller bound.
+#' @param mc_alpha Confidence level of the Monte Carlo certificate is
+#'   \code{1 - mc_alpha}; default \code{0.05}. Used when \code{gradient}
+#'   or \code{newton} is \code{TRUE}.
+#' @param mc_target_pct Monte Carlo draws per group are planned so the
+#'   certified count is at most this fraction above its zero-gradient best
+#'   case; default \code{0.01}. \code{NULL} or \code{NA} uses a fixed
+#'   number of draws (option \code{lmebayesCore.mc_M}, default 10000).
 #' @param mode_gap_max Pilot inner-sweep calibration when a pilot stage runs.
 #' @param Gridtype,n_envopt,use_parallel,use_opencl Reserved (not yet forwarded).
 #' @param verbose Print stage headers and convergence calibration lines.
@@ -170,6 +189,13 @@
 #'       non-Gaussian main-stage sweep count and, in
 #'       \code{rGLMM_reg_known_vcov}, scales the group likelihood weights by
 #'       \code{1 - rwt}.}
+#'     \item{\code{gradient}, \code{newton}, \code{mc_alpha},
+#'       \code{mc_target_pct}}{The Monte Carlo certificate arguments as
+#'       used (\code{gradient} is \code{TRUE} when \code{newton} is;
+#'       \code{mc_target_pct} is \code{NULL} for a fixed number of draws).
+#'       The certificate itself, when computed, is in
+#'       \code{convergence_info$ridge$mc} and
+#'       \code{convergence_info$ridge$newton}.}
 #'     \item{\code{pilot}}{When a pilot ran: list with \code{n},
 #'       \code{m_convergence}, \code{chisq}, and \code{draws}; otherwise
 #'       \code{NULL}. After a timing run (\code{convergence_info$n_pilot_source}
@@ -210,7 +236,8 @@ NULL
     gap_tol,
     pfamily_list,
     dispprior_list,
-    rwt = 0.01
+    rwt = 0.01,
+    mc_args = .lmebayes_validate_mc_args()
 ) {
   family <- .two_block_normalize_family(family)
   is_gaussian <- identical(family$family, "gaussian")
@@ -324,7 +351,8 @@ NULL
     any_non_normal = pf_summary$any_non_normal,
     tv_tol         = tv_tol,
     gap_tol        = gap_tol,
-    rwt            = rwt
+    rwt            = rwt,
+    mc_args        = mc_args
   )
 }
 
@@ -442,6 +470,11 @@ NULL
   tv_tol         <- inp$tv_tol
   gap_tol        <- inp$gap_tol
   rwt            <- inp$rwt
+  mc_args        <- if (is.null(inp$mc_args)) {
+    .lmebayes_validate_mc_args()
+  } else {
+    inp$mc_args
+  }
   n_pilot_arg         <- NULL
   m_convergence_pilot <- NULL
 
@@ -564,11 +597,16 @@ NULL
     ridge$start_fixef <- fixef_mode
     ridge$start_label <- "ICM point"
   }
-  mc_set <- .two_block_mc_certificate_settings()
-  if (mc_set$method %in% c("compare", "use") && !is.null(ridge) &&
-      is.finite(ridge$m_convergence) && !isTRUE(any_non_normal) &&
-      is.finite(ridge$lambda_star) && ridge$lambda_star > 0 &&
-      ridge$lambda_star < 1) {
+  mc_set <- .two_block_mc_certificate_settings(mc_args)
+  mc_applies <- !is.null(ridge) && is.finite(ridge$m_convergence) &&
+    !isTRUE(any_non_normal) && is.finite(ridge$lambda_star) &&
+    ridge$lambda_star > 0 && ridge$lambda_star < 1
+  if (mc_args$gradient && !mc_applies && isTRUE(verbose)) {
+    message("[plan] 'gradient' / 'newton' ignored: they need a ",
+            "non-Gaussian family, all-dNormal population priors, a ",
+            "non-NULL tv_tol and a finite ridge sweep count.")
+  }
+  if (mc_set$method %in% c("compare", "use") && mc_applies) {
     mc_plan <- if (is.null(mc_set$target_pct)) {
       NULL
     } else {
@@ -1203,6 +1241,7 @@ NULL
     weights             = if (is.null(inp$weights)) 1 else inp$weights
   )
   out$rwt <- rwt
+  out <- .lmebayes_attach_mc_args(out, mc_args)
   if (!is.null(main_raw$prior_track)) {
     out$prior_track <- list(
       pilot = if (run_pilot) pilot_raw$prior_track else NULL,
@@ -2098,7 +2137,7 @@ NULL
 #'
 #' With a finite ridge count and no ING components, the count is certified
 #' for \code{ridge$start_fixef} (the ICM point, or the Newton point under
-#' \code{lmebayesCore.mc_certificate = "use"}). Stops if the start was
+#' \code{newton = TRUE}). Stops if the start was
 #' changed from the ICM point by anything else, such as pilot means.
 #' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}, or \code{NULL}.
 #' @param fixef_init Start the driver would use.
@@ -2175,7 +2214,11 @@ rGLMM_reg_known_vcov <- function(
     stage_verbose       = FALSE,
     rate_calibration    = NULL,
     collect_block1      = TRUE,
-    rwt                 = 0.01
+    rwt                 = 0.01,
+    gradient            = FALSE,
+    newton              = FALSE,
+    mc_alpha            = 0.05,
+    mc_target_pct       = 0.01
 ) {
   cl <- match.call()
   fn_name <- "rGLMM_reg_known_vcov"
@@ -2188,7 +2231,9 @@ rGLMM_reg_known_vcov <- function(
     n, y, D, group, W, tv_tol,
     group_name, family, mode_gap_max,
     gap_tol, pfamily_list, dispprior_list,
-    rwt = rwt
+    rwt = rwt,
+    mc_args = .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
+                                         mc_target_pct)
   )
   if (!inp$pf_summary$all_dNormal) {
     stop(
@@ -2245,7 +2290,11 @@ rGLMM_reg_estimated_vcov <- function(
     stage_verbose       = FALSE,
     rate_calibration    = NULL,
     collect_block1      = TRUE,
-    rwt                 = 0.01
+    rwt                 = 0.01,
+    gradient            = FALSE,
+    newton              = FALSE,
+    mc_alpha            = 0.05,
+    mc_target_pct       = 0.01
 ) {
   cl <- match.call()
   fn_name <- "rGLMM_reg_estimated_vcov"
@@ -2258,7 +2307,9 @@ rGLMM_reg_estimated_vcov <- function(
     n, y, D, group, W, tv_tol,
     group_name, family, mode_gap_max,
     gap_tol, pfamily_list, dispprior_list,
-    rwt = rwt
+    rwt = rwt,
+    mc_args = .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
+                                         mc_target_pct)
   )
   if (inp$pf_summary$all_dNormal) {
     stop(
@@ -2314,7 +2365,11 @@ rGLMM_reg <- function(
     stage_verbose       = FALSE,
     rate_calibration    = NULL,
     collect_block1      = TRUE,
-    rwt                 = 0.01
+    rwt                 = 0.01,
+    gradient            = FALSE,
+    newton              = FALSE,
+    mc_alpha            = 0.05,
+    mc_target_pct       = 0.01
 ) {
   cl <- match.call()
 
@@ -2326,7 +2381,9 @@ rGLMM_reg <- function(
     n, y, D, group, W, tv_tol,
     group_name, family, mode_gap_max,
     gap_tol, pfamily_list, dispprior_list,
-    rwt = rwt
+    rwt = rwt,
+    mc_args = .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
+                                         mc_target_pct)
   )
 
   route_fn <- if (inp$pf_summary$all_dNormal) {

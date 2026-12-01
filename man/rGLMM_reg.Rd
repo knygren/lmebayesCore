@@ -40,7 +40,11 @@ rGLMM_reg_known_vcov(
   stage_verbose = FALSE,
   rate_calibration = NULL,
   collect_block1 = TRUE,
-  rwt = 0.01
+  rwt = 0.01,
+  gradient = FALSE,
+  newton = FALSE,
+  mc_alpha = 0.05,
+  mc_target_pct = 0.01
 )
 
 rGLMM_reg_estimated_vcov(
@@ -68,7 +72,11 @@ rGLMM_reg_estimated_vcov(
   stage_verbose = FALSE,
   rate_calibration = NULL,
   collect_block1 = TRUE,
-  rwt = 0.01
+  rwt = 0.01,
+  gradient = FALSE,
+  newton = FALSE,
+  mc_alpha = 0.05,
+  mc_target_pct = 0.01
 )
 
 rGLMM_reg(
@@ -96,7 +104,11 @@ rGLMM_reg(
   stage_verbose = FALSE,
   rate_calibration = NULL,
   collect_block1 = TRUE,
-  rwt = 0.01
+  rwt = 0.01,
+  gradient = FALSE,
+  newton = FALSE,
+  mc_alpha = 0.05,
+  mc_target_pct = 0.01
 )
 }
 \arguments{
@@ -204,6 +216,29 @@ sweep) the group likelihood in both stages is raised to the power
 posterior mode is added to the group prior.
 \code{rwt} must be below 1 there. \code{rGLMM_reg_estimated_vcov}
 leaves the likelihood unchanged.}
+
+\item{gradient}{Logical, default \code{FALSE}. With the default the
+main stage runs the certified count from the a priori gradient bound
+(Corollary 4.8). \code{TRUE} estimates the marginal gradient at the
+joint posterior mode by Monte Carlo and runs the count from the smaller
+of that and the Proposition F.4 bound, certified as
+\code{TV <= tv_tol} with confidence \code{1 - mc_alpha}. Applies only
+to non-Gaussian families with all population components
+\code{dNormal} and a non-\code{NULL} \code{tv_tol}; ignored otherwise.}
+
+\item{newton}{Logical, default \code{FALSE}. \code{TRUE} (which implies
+\code{gradient = TRUE}) takes one Newton step towards the marginal mode
+from the gradient batch, certifies the new start with a fresh batch,
+and starts the main stage there when that gives the smaller bound.}
+
+\item{mc_alpha}{Confidence level of the Monte Carlo certificate is
+\code{1 - mc_alpha}; default \code{0.05}. Used when \code{gradient}
+or \code{newton} is \code{TRUE}.}
+
+\item{mc_target_pct}{Monte Carlo draws per group are planned so the
+certified count is at most this fraction above its zero-gradient best
+case; default \code{0.01}. \code{NULL} or \code{NA} uses a fixed
+number of draws (option \code{lmebayesCore.mc_M}, default 10000).}
 }
 \value{
 An object of class \code{c("<route>", "rGLMM_reg", "list")}, where
@@ -252,6 +287,13 @@ length.}
 non-Gaussian main-stage sweep count and, in
 \code{rGLMM_reg_known_vcov}, scales the group likelihood weights by
 \code{1 - rwt}.}
+\item{\code{gradient}, \code{newton}, \code{mc_alpha},
+\code{mc_target_pct}}{The Monte Carlo certificate arguments as
+used (\code{gradient} is \code{TRUE} when \code{newton} is;
+\code{mc_target_pct} is \code{NULL} for a fixed number of draws).
+The certificate itself, when computed, is in
+\code{convergence_info$ridge$mc} and
+\code{convergence_info$ridge$newton}.}
 \item{\code{pilot}}{When a pilot ran: list with \code{n},
 \code{m_convergence}, \code{chisq}, and \code{draws}; otherwise
 \code{NULL}. After a timing run (\code{convergence_info$n_pilot_source}

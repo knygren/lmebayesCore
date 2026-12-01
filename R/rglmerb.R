@@ -137,6 +137,15 @@
 #'   completes the modified target. \code{rwt} must be below 1 there. Other non-Gaussian models leave the likelihood
 #'   unchanged. The Gaussian
 #'   branch checks it and does not forward it.
+#' @param gradient,newton,mc_alpha,mc_target_pct Monte Carlo certificate
+#'   for the non-Gaussian main-stage sweep count; see
+#'   \code{\link{rGLMM_reg}}. With the defaults (\code{gradient = FALSE},
+#'   \code{newton = FALSE}) the count is the certified a priori bound.
+#'   \code{gradient = TRUE} runs the possibly shorter count certified as
+#'   \code{TV <= tv_tol} with confidence \code{1 - mc_alpha};
+#'   \code{newton = TRUE} implies it and first takes one Newton step from
+#'   the joint posterior mode. Ignored for \code{gaussian()}, for ING
+#'   population components and when \code{simulate = FALSE}.
 #' @param mode_gap_max Pilot inner-sweep calibration (non-Gaussian and
 #'   Gaussian+ING only). Ignored when \code{simulate = FALSE}.
 #' @param collect_block1 Collect \code{groupef} draws from main chains
@@ -182,6 +191,10 @@
 #'       and that count is the main-stage length.}
 #'     \item{\code{rwt}}{Ridge weight supplied to the call (see the
 #'       \code{rwt} argument for where it is applied).}
+#'     \item{\code{gradient}, \code{newton}, \code{mc_alpha},
+#'       \code{mc_target_pct}}{The Monte Carlo certificate arguments as
+#'       used (\code{gradient} is \code{TRUE} when \code{newton} is;
+#'       \code{mc_target_pct} is \code{NULL} for a fixed number of draws).}
 #'     \item{\code{pilot}}{Present when a pilot stage ran, holding its size
 #'       \code{n}, the \code{chisq} calibration constant, and its
 #'       \code{draws}. Diagnostic only --- these are not posterior draws.}
@@ -222,12 +235,24 @@ rglmerb <- function(
     progbar             = FALSE,
     sim_method          = "DEFAULT",
     simulate            = TRUE,
-    rwt                 = 0.01
+    rwt                 = 0.01,
+    gradient            = FALSE,
+    newton              = FALSE,
+    mc_alpha            = 0.05,
+    mc_target_pct       = 0.01
 ) {
   cl <- match.call()
   rwt <- .lmebayes_validate_rwt(rwt)
+  mc_args <- .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
+                                        mc_target_pct)
+  mc_ignored <- function(why) {
+    if (mc_args$gradient && isTRUE(verbose)) {
+      message("[plan] 'gradient' / 'newton' ignored: ", why, ".")
+    }
+  }
 
   if (!isTRUE(simulate)) {
+    mc_ignored("simulate = FALSE runs no sweeps")
     out <- rglmerb_point(
       design            = design,
       pfamily_list      = pfamily_list,
@@ -242,7 +267,7 @@ rglmerb <- function(
       rwt               = rwt
     )
     out$call <- cl
-    return(out)
+    return(.lmebayes_attach_mc_args(out, mc_args))
   }
 
   if (length(n) > 1L) n <- length(n)
@@ -288,6 +313,7 @@ rglmerb <- function(
   group_levels <- levels(design$group)
 
   if (is_gaussian) {
+    mc_ignored("family = gaussian() has an exact sweep count")
     out <- .lmebayes_run_lmm_engine(
       n             = n,
       design        = design,
@@ -326,6 +352,7 @@ rglmerb <- function(
     out$design      <- design
     out$family      <- family
     out$rwt         <- rwt
+    out <- .lmebayes_attach_mc_args(out, mc_args)
 
     if (!is.null(out$pilot$n) && out$pilot$n > 0L) {
       .lmebayes_print_fixef_init(
@@ -366,10 +393,12 @@ rglmerb <- function(
     weights        = weights,
     offset_missing = missing(offset),
     weights_missing = missing(weights),
-    rwt            = rwt
+    rwt            = rwt,
+    mc_args        = mc_args
   )
   out$call <- cl
   out$rwt <- rwt
+  out <- .lmebayes_attach_mc_args(out, mc_args)
 
   icm_lbl <- .lmebayes_block2_icm_labels(prior, family)
   .lmebayes_print_icm_fixef_table(

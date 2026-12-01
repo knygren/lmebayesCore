@@ -340,31 +340,43 @@ cat(sprintf(paste0("zero-gradient reps within %g%% of best case: %.1f%% ",
             100 * pct_bb, 100 * mean(m_sim <= (1 + pct_bb) * pl$m_best),
             100 * (1 - alpha_bb), min(m_sim), max(m_sim)))
 
-## Option validation of the certificate settings
+## Validation of the certificate arguments and settings
 env2 <- new.env(parent = asNamespace("lmebayesCore"))
 sys.source("R/two_block_measurement_prior.R", envir = env2)
+sys.source("R/rglmerb_helpers.R", envir = env2)
 s <- env2$.two_block_mc_certificate_settings()
 cat(sprintf(paste0("\ndefault settings: method %s, M %d, alpha %g, ",
                    "target_pct %g, M_max %d\n"),
             s$method, s$M, s$alpha, s$target_pct, s$M_max))
-op <- options(lmebayesCore.mc_certificate = "use")
-cat(sprintf("method \"use\" accepted: %s\n",
-            identical(env2$.two_block_mc_certificate_settings()$method, "use")))
-options(op)
-op <- options(lmebayesCore.mc_target_pct = NA)
-cat(sprintf("target_pct = NA gives fixed M: %s\n",
-            is.null(env2$.two_block_mc_certificate_settings()$target_pct)))
-options(op)
-for (bad_opt in list(list(lmebayesCore.mc_alpha = 1.5),
-                     list(lmebayesCore.mc_target_pct = 2),
-                     list(lmebayesCore.mc_M_max = 0.5))) {
-  op <- options(bad_opt)
-  bad <- tryCatch(env2$.two_block_mc_certificate_settings(),
+a <- env2$.lmebayes_validate_mc_args(gradient = TRUE, mc_alpha = 0.1)
+s <- env2$.two_block_mc_certificate_settings(a)
+cat(sprintf("gradient = TRUE gives \"use\" with alpha 0.1: %s\n",
+            identical(s$method, "use") && identical(s$alpha, 0.1)))
+a <- env2$.lmebayes_validate_mc_args(newton = TRUE)
+cat(sprintf("newton = TRUE implies gradient: %s\n",
+            a$gradient && env2$.two_block_mc_certificate_settings(a)$newton))
+for (na_pct in list(NULL, NA)) {
+  a <- env2$.lmebayes_validate_mc_args(mc_target_pct = na_pct)
+  cat(sprintf("mc_target_pct = %s gives fixed M: %s\n", format(na_pct),
+              is.null(env2$.two_block_mc_certificate_settings(a)$target_pct)))
+}
+for (bad_arg in list(list(gradient = NA), list(newton = "yes"),
+                     list(mc_alpha = 1.5), list(mc_target_pct = 2))) {
+  bad <- tryCatch(do.call(env2$.lmebayes_validate_mc_args, bad_arg),
                   error = function(e) conditionMessage(e))
-  options(op)
-  cat(sprintf("%s = %s rejected: %s\n", names(bad_opt), bad_opt[[1]],
+  cat(sprintf("%s = %s rejected: %s\n", names(bad_arg), bad_arg[[1]],
               is.character(bad)))
 }
+op <- options(lmebayesCore.mc_certificate = "use")
+cat(sprintf("legacy option \"use\" accepted: %s\n",
+            identical(env2$.two_block_mc_certificate_settings()$method, "use")))
+options(op)
+op <- options(lmebayesCore.mc_M_max = 0.5)
+bad <- tryCatch(env2$.two_block_mc_certificate_settings(),
+                error = function(e) conditionMessage(e))
+options(op)
+cat(sprintf("lmebayesCore.mc_M_max = 0.5 rejected: %s\n", is.character(bad)))
+s <- env2$.two_block_mc_certificate_settings()
 cat(sprintf("default newton %s, newton_shrink %s\n", s$newton, s$newton_shrink))
 op <- options(lmebayesCore.mc_newton = TRUE)
 bad <- tryCatch(env2$.two_block_mc_certificate_settings(),
