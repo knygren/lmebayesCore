@@ -37,7 +37,8 @@ Imports:
     RcppParallel,
     Rdpack (>= 0.11-0),
     opencltools (>= 0.8.1),
-    nmathopencl
+    nmathopencl,
+    loo
 RdMacros: Rdpack
 LinkingTo: glmbayesCore, Rcpp, RcppArmadillo, RcppParallel
 Depends: MASS, R (>= 3.5.0)
@@ -51,7 +52,6 @@ Suggests:
     ggplot2,
     bayestestR,
     LearnBayes,
-    loo,
     testthat (>= 3.0.0),
     spelling,
     knitr,

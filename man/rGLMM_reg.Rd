@@ -303,6 +303,17 @@ sets the non-Gaussian main-stage sweep count and, in
 \code{1 - rwt}.}
 \item{\code{rwt_requested}}{Ridge weight supplied to the call, before
 any raise.}
+\item{\code{ridge_weights}}{Importance weights from the ridged draws
+to the \code{rwt = 0} posterior, one per chain in draw order (entry
+\code{i} goes with row \code{i} of each \code{popef} matrix and the
+\code{groupef} rows with \code{draw == i}). A list with \code{rwt},
+the ridge gap \code{h}, \code{log_weights} (\code{rwt * h}),
+normalized \code{weights}, \code{psis_log_weights} (Pareto-smoothed
+and normalized, log scale, from \code{loo::psis()}; \code{NULL} if
+that fit fails),
+and the diagnostics \code{tv}, \code{ess}, \code{n} and \code{k_hat}
+reported by the \code{[ridge]} message. \code{NULL} when no ridge
+term is used (Gaussian family, \code{rGLMM_reg_estimated_vcov}).}
 \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 used (\code{gradient} is \code{TRUE} when \code{newton} is;

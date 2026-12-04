@@ -201,6 +201,17 @@
 #'       \code{1 - rwt}.}
 #'     \item{\code{rwt_requested}}{Ridge weight supplied to the call, before
 #'       any raise.}
+#'     \item{\code{ridge_weights}}{Importance weights from the ridged draws
+#'       to the \code{rwt = 0} posterior, one per chain in draw order (entry
+#'       \code{i} goes with row \code{i} of each \code{popef} matrix and the
+#'       \code{groupef} rows with \code{draw == i}). A list with \code{rwt},
+#'       the ridge gap \code{h}, \code{log_weights} (\code{rwt * h}),
+#'       normalized \code{weights}, \code{psis_log_weights} (Pareto-smoothed
+#'       and normalized, log scale, from \code{loo::psis()}; \code{NULL} if
+#'       that fit fails),
+#'       and the diagnostics \code{tv}, \code{ess}, \code{n} and \code{k_hat}
+#'       reported by the \code{[ridge]} message. \code{NULL} when no ridge
+#'       term is used (Gaussian family, \code{rGLMM_reg_estimated_vcov}).}
 #'     \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 #'       \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 #'       used (\code{gradient} is \code{TRUE} when \code{newton} is;
@@ -1184,10 +1195,10 @@ NULL
     tau2_start     = tau2_start_main,
     rwt            = rwt
   )
+  ridge_weights <- NULL
   if (!is.null(main_raw$ridge_h)) {
-    .rGLMM_report_ridge_distance(
-      .rGLMM_ridge_distance(main_raw$ridge_h, rwt), rwt, show = progbar_use
-    )
+    ridge_weights <- .rGLMM_ridge_distance(main_raw$ridge_h, rwt)
+    .rGLMM_report_ridge_distance(ridge_weights, rwt, show = progbar_use)
   }
 
   draw_engine_args <- list(
@@ -1268,6 +1279,7 @@ NULL
   )
   out$rwt <- rwt
   out$rwt_requested <- rwt_requested
+  out$ridge_weights <- ridge_weights
   out <- .lmebayes_attach_mc_args(out, mc_args)
   if (!is.null(main_raw$prior_track)) {
     out$prior_track <- list(
@@ -2031,28 +2043,39 @@ NULL
   }
 }
 
-#' Distance from the ridge fit to the rwt = 0 posterior
+#' Ridge importance weights and the distance to the rwt = 0 posterior
 #'
 #' Importance weights \code{exp(rwt h)} on the final chain states target the
-#' exact posterior (\code{.two_block_ridge_gap}). Pareto k needs the
-#' suggested package loo and is \code{NA} without it.
+#' exact posterior (\code{.two_block_ridge_gap}). Pareto k and the smoothed
+#' weights come from \code{loo::psis()}; if that fit fails, \code{k_hat} is
+#' \code{NA} and \code{psis_log_weights} is \code{NULL}.
 #' @param h Ridge gap per chain.
-#' @return List with \code{tv} (estimated total variation distance),
-#'   \code{ess}, \code{n} and \code{k_hat}.
+#' @param rwt Ridge weight used.
+#' @return List with \code{rwt}, \code{h}, \code{log_weights}
+#'   (\code{rwt * h}), \code{weights} (normalized), \code{psis_log_weights}
+#'   (Pareto-smoothed, normalized, log scale), \code{tv} (estimated total
+#'   variation distance), \code{ess}, \code{n} and \code{k_hat}.
 #' @noRd
 .rGLMM_ridge_distance <- function(h, rwt) {
+  h <- as.numeric(h)
   lw <- rwt * h
   W <- exp(lw - max(lw))
   W <- W / sum(W)
   n <- length(W)
   k_hat <- NA_real_
-  if (requireNamespace("loo", quietly = TRUE)) {
-    k_hat <- tryCatch(
-      suppressWarnings(loo::psis(lw, r_eff = 1)$diagnostics$pareto_k),
-      error = function(e) NA_real_
+  lw_psis <- NULL
+  ps <- tryCatch(suppressWarnings(loo::psis(lw, r_eff = 1)),
+                 error = function(e) NULL)
+  if (!is.null(ps)) {
+    k_hat <- ps$diagnostics$pareto_k
+    lw_psis <- tryCatch(
+      as.numeric(stats::weights(ps, log = TRUE, normalize = TRUE)),
+      error = function(e) NULL
     )
   }
-  list(tv = 0.5 * sum(abs(W - 1 / n)), ess = 1 / sum(W^2), n = n,
+  list(rwt = rwt, h = h, log_weights = lw, weights = W,
+       psis_log_weights = lw_psis,
+       tv = 0.5 * sum(abs(W - 1 / n)), ess = 1 / sum(W^2), n = n,
        k_hat = as.numeric(k_hat))
 }
 
@@ -2066,7 +2089,7 @@ NULL
   if (isTRUE(show)) {
     k_txt <- if (is.na(k)) "" else sprintf(", Pareto k %.2f", k)
     note <- if (is.na(k)) {
-      "; install 'loo' to check the reliability of this estimate"
+      "; Pareto k could not be computed, so the reliability is unknown"
     } else if (k >= 0.5 && k < 0.7) {
       "; Pareto k above 0.5, so the estimate is noisy"
     } else {
