@@ -115,7 +115,15 @@
 #'   \code{1 - rwt}; for Poisson, binomial and Gamma the ridge term at the
 #'   posterior mode is added to the group prior.
 #'   \code{rwt} must be below 1 there. \code{rGLMM_reg_estimated_vcov}
-#'   leaves the likelihood unchanged.
+#'   leaves the likelihood unchanged. For a non-Gaussian family the weight
+#'   is raised above this value when \code{lambda*_ridge} at it exceeds
+#'   \code{rwt_lambda_max}, up to option \code{lmebayesCore.rwt_max}
+#'   (default \code{0.5}).
+#' @param rwt_lambda_max Cap on \code{lambda*_ridge} in \code{(0, 1)}.
+#'   \code{NULL} (default) reads option \code{lmebayesCore.rwt_lambda_max}
+#'   (default \code{0.99}; \code{options(lmebayesCore.rwt_lambda_max = NULL)}
+#'   turns the raise off). A number overrides the option for this call.
+#'   \code{NA} keeps the supplied \code{rwt}. Ignored for a Gaussian family.
 #' @param gradient Logical, default \code{FALSE}. With the default the
 #'   main stage runs the certified count from the a priori gradient bound
 #'   (Corollary 4.8). \code{TRUE} estimates the marginal gradient at the
@@ -185,10 +193,14 @@
 #'       \code{sum_q}, gradient bound \code{G}, starting constant \code{D},
 #'       \code{k}, \code{m_convergence}). That count is the main-stage
 #'       length.}
-#'     \item{\code{rwt}}{Ridge weight supplied to the call. It sets the
-#'       non-Gaussian main-stage sweep count and, in
+#'     \item{\code{rwt}}{Ridge weight used. For a non-Gaussian family this
+#'       is the supplied weight, raised when \code{lambda*_ridge} at that
+#'       weight would exceed \code{rwt_lambda_max}. It
+#'       sets the non-Gaussian main-stage sweep count and, in
 #'       \code{rGLMM_reg_known_vcov}, scales the group likelihood weights by
 #'       \code{1 - rwt}.}
+#'     \item{\code{rwt_requested}}{Ridge weight supplied to the call, before
+#'       any raise.}
 #'     \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 #'       \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 #'       used (\code{gradient} is \code{TRUE} when \code{newton} is;
@@ -237,11 +249,13 @@ NULL
     pfamily_list,
     dispprior_list,
     rwt = 0.01,
+    rwt_lambda_max = NULL,
     mc_args = .lmebayes_validate_mc_args()
 ) {
   family <- .two_block_normalize_family(family)
   is_gaussian <- identical(family$family, "gaussian")
   rwt <- .lmebayes_validate_rwt(rwt)
+  rwt_lambda_max <- .rGLMM_resolve_rwt_lambda_max(rwt_lambda_max)
 
   if (length(n) > 1L) n <- length(n)
   n <- as.integer(n[1L])
@@ -352,6 +366,7 @@ NULL
     tv_tol         = tv_tol,
     gap_tol        = gap_tol,
     rwt            = rwt,
+    rwt_lambda_max = rwt_lambda_max,
     mc_args        = mc_args
   )
 }
@@ -470,6 +485,7 @@ NULL
   tv_tol         <- inp$tv_tol
   gap_tol        <- inp$gap_tol
   rwt            <- inp$rwt
+  rwt_lambda_max <- inp$rwt_lambda_max
   mc_args        <- if (is.null(inp$mc_args)) {
     .lmebayes_validate_mc_args()
   } else {
@@ -567,8 +583,18 @@ NULL
     b_mode       = b_start,
     group_levels = group_levels,
     is_gaussian  = is_gaussian,
-    rwt          = rwt
+    rwt          = rwt,
+    rwt_lambda_max = rwt_lambda_max
   )
+  rwt_requested <- rwt
+  if (!is.null(rate$rwt_used) && is.finite(rate$rwt_used)) {
+    rwt <- rate$rwt_used
+  }
+  cap_msg <- .rGLMM_rwt_cap_message(rate$rwt_cap)
+  if (!is.null(cap_msg)) message(cap_msg)
+  shrink_txt <- .two_block_shrinkage_text(rate$component_shrinkage)
+  share_tbl <- .rGLMM_rwt_share_table(rate$rwt_grid, tv_tol)
+  if (!is.null(share_tbl)) message(share_tbl)
 
   m_min <- NULL
   if (!is.null(tv_tol)) {
@@ -1070,7 +1096,7 @@ NULL
         .rGLMM_format_secs(est_main_secs)
       ))
     }
-    .rGLMM_confirm_long_run(est_main_secs)
+    .rGLMM_confirm_long_run(est_main_secs, likely_cause = shrink_txt)
     if (isTRUE(progbar_use) && is.finite(est_main_secs)) {
       t_start <- Sys.time()
       t_end <- t_start + est_main_secs
@@ -1241,6 +1267,7 @@ NULL
     weights             = if (is.null(inp$weights)) 1 else inp$weights
   )
   out$rwt <- rwt
+  out$rwt_requested <- rwt_requested
   out <- .lmebayes_attach_mc_args(out, mc_args)
   if (!is.null(main_raw$prior_track)) {
     out$prior_track <- list(
@@ -1329,7 +1356,300 @@ NULL
   )
 }
 
+#' Cap on \code{lambda*_ridge}; \code{NULL} disables the rwt override
+#'
+#' Option \code{lmebayesCore.rwt_lambda_max}. \code{.onLoad} sets it to
+#' \code{0.99} when it is unset. \code{options(lmebayesCore.rwt_lambda_max
+#' = NULL)} removes it, and a missing value turns the override off (in R,
+#' storing \code{NULL} with \code{options()} unsets the option, so a default
+#' inside \code{getOption()} would turn the override back on).
+#' @return A single value in \code{(0, 1)}, or \code{NULL}.
+#' @noRd
+.rGLMM_rwt_lambda_cap <- function() {
+  cap <- getOption("lmebayesCore.rwt_lambda_max")
+  if (is.null(cap) || (length(cap) == 1L && is.na(cap))) return(NULL)
+  if (!is.numeric(cap) || length(cap) != 1L || !is.finite(cap) ||
+      cap <= 0 || cap >= 1) {
+    stop("option lmebayesCore.rwt_lambda_max must be NULL or a single ",
+         "value in (0, 1).", call. = FALSE)
+  }
+  as.numeric(cap)
+}
+
+#' Resolve the lambda*_ridge cap for one call
+#'
+#' \code{NULL} reads option \code{lmebayesCore.rwt_lambda_max}. \code{NA}
+#' turns the override off. A number in \code{(0, 1)} is the cap for this
+#' call and ignores the option.
+#' @param rwt_lambda_max \code{NULL}, \code{NA}, or a value in \code{(0, 1)}.
+#' @return A single value in \code{(0, 1)}, or \code{NULL} when the override
+#'   is off.
+#' @noRd
+.rGLMM_resolve_rwt_lambda_max <- function(rwt_lambda_max = NULL) {
+  if (is.null(rwt_lambda_max)) return(.rGLMM_rwt_lambda_cap())
+  if (length(rwt_lambda_max) == 1L && is.na(rwt_lambda_max)) return(NULL)
+  if (!is.numeric(rwt_lambda_max) || length(rwt_lambda_max) != 1L ||
+      !is.finite(rwt_lambda_max) || rwt_lambda_max <= 0 ||
+      rwt_lambda_max >= 1) {
+    stop("'rwt_lambda_max' must be NULL, NA, or a single value in (0, 1).",
+         call. = FALSE)
+  }
+  as.numeric(rwt_lambda_max)
+}
+
+#' Highest rwt the lambda*_ridge cap may raise the requested weight to
+#'
+#' Option \code{lmebayesCore.rwt_max}, default \code{0.5}. A requested
+#' \code{rwt} above this is never lowered.
+#' @return A single value in \code{(0, 1)}.
+#' @noRd
+.rGLMM_rwt_max <- function() {
+  m <- getOption("lmebayesCore.rwt_max", 0.5)
+  if (!is.numeric(m) || length(m) != 1L || !is.finite(m) ||
+      m <= 0 || m >= 1) {
+    stop("option lmebayesCore.rwt_max must be a single value in (0, 1).",
+         call. = FALSE)
+  }
+  as.numeric(m)
+}
+
+#' Raise rwt so lambda*_ridge does not exceed \code{cap}
+#'
+#' \code{lam_at(r)} is lambda*_ridge at ridge weight \code{r} (monotone
+#' decreasing). The requested weight is kept when it already meets the cap,
+#' and is never lowered. When it does not, the weight is the root of
+#' \code{lam_at(r) = cap} on \code{(rwt, rwt_max)}, or \code{rwt_max} when
+#' the cap is not reached there. \code{cap} is already resolved: \code{NULL}
+#' leaves the requested weight unchanged.
+#' @param rwt Requested ridge weight.
+#' @param lam_at Function of one weight. Ignored for a Gaussian fit or when
+#'   \code{cap} is \code{NULL}.
+#' @param lambda_full lambda* at full curvature, used when \code{rwt >= 1}.
+#' @param is_gaussian Skip the override.
+#' @param cap Resolved cap from \code{.rGLMM_resolve_rwt_lambda_max()}, or
+#'   \code{NULL} to keep \code{rwt}.
+#' @return List with \code{rwt_requested}, \code{rwt_used},
+#'   \code{lambda_requested}, \code{lambda_used}, \code{raised},
+#'   \code{reached} and \code{cap}.
+#' @noRd
+.rGLMM_apply_rwt_lambda_cap <- function(rwt, lam_at = NULL,
+                                       lambda_full = NA_real_,
+                                       is_gaussian = FALSE,
+                                       cap = NULL) {
+  info <- list(
+    rwt_requested    = rwt,
+    rwt_used         = rwt,
+    lambda_requested = NA_real_,
+    lambda_used      = NA_real_,
+    raised           = FALSE,
+    reached          = TRUE,
+    cap              = NULL
+  )
+  if (isTRUE(is_gaussian)) return(info)
+  info$cap <- cap
+  if (is.null(cap)) return(info)
+
+  if (is.numeric(rwt) && length(rwt) == 1L && is.finite(rwt) && rwt >= 1) {
+    info$lambda_requested <- lambda_full
+    info$lambda_used <- lambda_full
+    if (is.finite(lambda_full) && lambda_full > cap) info$reached <- FALSE
+    return(info)
+  }
+  if (!is.function(lam_at)) return(info)
+
+  lam0 <- lam_at(rwt)
+  info$lambda_requested <- lam0
+  info$lambda_used <- lam0
+  if (!is.finite(lam0) || lam0 <= cap) return(info)
+
+  rmax <- .rGLMM_rwt_max()
+  if (!is.finite(rmax) || rwt >= rmax) {
+    info$reached <- FALSE
+    return(info)
+  }
+  lam_max <- lam_at(rmax)
+  if (!is.finite(lam_max) || lam_max > cap) {
+    info$rwt_used <- rmax
+    info$lambda_used <- lam_max
+    info$raised <- TRUE
+    info$reached <- FALSE
+    return(info)
+  }
+  lo <- log(rwt)
+  hi <- log(rmax)
+  if (hi - lo < 1e-8 || abs(lam_max - cap) < 1e-8) {
+    root <- rmax
+  } else {
+    root <- tryCatch(
+      exp(stats::uniroot(
+        function(lr) lam_at(exp(lr)) - cap,
+        interval = c(lo, hi),
+        tol = 1e-4
+      )$root),
+      error = function(e) NA_real_
+    )
+    if (!is.finite(root)) root <- rmax
+  }
+  info$rwt_used <- root
+  info$lambda_used <- lam_at(root)
+  info$raised <- TRUE
+  info$reached <- is.finite(info$lambda_used) &&
+    info$lambda_used <= cap + 1e-4
+  info
+}
+
+#' Text for a raised rwt or a missed lambda*_ridge cap
+#' @param info Result of \code{.rGLMM_apply_rwt_lambda_cap()}.
+#' @return A single string, or \code{NULL} when nothing need be reported.
+#' @noRd
+.rGLMM_rwt_cap_message <- function(info) {
+  if (is.null(info) || is.null(info$cap)) return(NULL)
+  if (!isTRUE(info$raised) && !isFALSE(info$reached)) return(NULL)
+  cap <- info$cap
+  if (isTRUE(info$raised) && isTRUE(info$reached)) {
+    sprintf(paste0(
+      "[plan] rwt = %g gives lambda*_ridge = %.4f > %g ",
+      "(rwt_lambda_max); using rwt = %s ",
+      "(lambda*_ridge = %.4f)"),
+      info$rwt_requested, info$lambda_requested, cap,
+      .rGLMM_rwt_label(info$rwt_used), info$lambda_used)
+  } else if (isTRUE(info$raised)) {
+    sprintf(paste0(
+      "[plan] rwt = %g gives lambda*_ridge = %.4f > %g; using rwt = %s ",
+      "(lambda*_ridge = %.4f); cap not reached (lmebayesCore.rwt_max)"),
+      info$rwt_requested, info$lambda_requested, cap,
+      .rGLMM_rwt_label(info$rwt_used), info$lambda_used)
+  } else {
+    sprintf(paste0(
+      "[plan] rwt = %g still gives lambda*_ridge = %.4f > %g; ",
+      "cap not reached (lmebayesCore.rwt_max)"),
+      info$rwt_used, info$lambda_used, cap)
+  }
+}
+
+#' Ridge weights shown in the prior-share table
+#'
+#' The fixed columns are \code{1}, \code{0.5}, \code{0.1}, \code{0.05} and
+#' \code{0.01}, in that order. \code{rwt_use} is appended as the last column
+#' only when it is not one of those.
+#' @param rwt_use Ridge weight the run uses.
+#' @return Numeric vector of column weights.
+#' @noRd
+.rGLMM_rwt_grid_weights <- function(rwt_use) {
+  fixed <- c(1, 0.5, 0.1, 0.05, 0.01)
+  if (!is.numeric(rwt_use) || length(rwt_use) != 1L || !is.finite(rwt_use)) {
+    return(fixed)
+  }
+  if (any(abs(fixed - rwt_use) < 1e-6)) fixed else c(fixed, rwt_use)
+}
+
+#' Short label for a ridge weight in plan text
+#' @param r Numeric weight.
+#' @return Character, three significant digits.
+#' @noRd
+.rGLMM_rwt_label <- function(r) {
+  format(signif(r, 3), scientific = FALSE, trim = TRUE, drop0trailing = TRUE)
+}
+
+#' Stars for the used column of the prior-share table
+#' @param x Prior shares.
+#' @return Character vector: \code{""}, \code{"*"}, \code{"**"} or \code{"***"}.
+#' @noRd
+.rGLMM_rwt_share_stars <- function(x) {
+  ifelse(!is.finite(x), "",
+         ifelse(x > 0.99, "***",
+                ifelse(x > 0.95, "**",
+                       ifelse(x >= 0.90, "*", ""))))
+}
+
+#' Prior-share table across ridge weights
+#'
+#' Rows are the random-effect components, then \code{lambda*} and, when
+#' \code{tv_tol} is set, the admissible-start sweep count (the count repeated
+#' Newton steps converge to). Stars are on the used column only.
+#' @param grid \code{rate$rwt_grid} from \code{.rGLMM_rate_at_mode()}.
+#' @param tv_tol Total-variation tolerance, or \code{NULL} to omit sweeps.
+#' @return One string, or \code{NULL} when \code{grid} is \code{NULL}.
+#' @noRd
+.rGLMM_rwt_share_table <- function(grid, tv_tol = NULL) {
+  if (is.null(grid) || is.null(grid$shares)) return(NULL)
+  rw <- grid$rwt
+  sh <- grid$shares
+  if (is.null(dim(sh))) sh <- matrix(sh, ncol = 1L, dimnames = list(names(sh), NULL))
+  lam <- grid$lambda
+  n <- length(rw)
+  if (n < 1L || ncol(sh) != n) return(NULL)
+  used_col <- which.min(abs(rw - grid$used))
+  hdr <- vapply(seq_len(n), function(j) {
+    lab <- paste0("rwt=", .rGLMM_rwt_label(rw[j]))
+    if (j == used_col) paste0(lab, " (used)") else lab
+  }, character(1L))
+  stars <- matrix("", nrow(sh), n)
+  stars[, used_col] <- .rGLMM_rwt_share_stars(sh[, used_col])
+  n_body <- nrow(sh) + 1L + if (is.null(tv_tol)) 0L else 1L
+  cells <- matrix("", n_body, n)
+  for (j in seq_len(n)) {
+    for (i in seq_len(nrow(sh))) {
+      mark <- stars[i, j]
+      cells[i, j] <- sprintf("%.3f%s", sh[i, j],
+                             if (nzchar(mark)) paste0(" ", mark) else "")
+    }
+    cells[nrow(sh) + 1L, j] <- if (is.finite(lam[j])) sprintf("%.4f", lam[j]) else ""
+    if (!is.null(tv_tol) && is.finite(lam[j]) && lam[j] > 0 && lam[j] < 1 &&
+        is.finite(grid$q) && grid$q >= 1) {
+      D <- sqrt(grid$q / (1 - lam[j]))
+      m <- .two_block_cap_inner_sweeps(
+        .rGLMM_k_from_D(D, lam[j], tv_tol) + 1L
+      )
+      cells[nrow(sh) + 2L, j] <- format(m, scientific = FALSE, trim = TRUE)
+    }
+  }
+  rows <- c(rownames(sh), "lambda*")
+  if (!is.null(tv_tol)) rows <- c(rows, "sweeps (best)")
+  w_row <- max(nchar(rows))
+  w_col <- pmax(nchar(hdr), apply(cells, 2L, function(z) max(nchar(z))))
+  pad <- function(x, w) sprintf("%-*s", w, x)
+  line <- function(name, vals) {
+    paste(c(sprintf("  %-*s", w_row, name),
+            vapply(seq_len(n), function(j) pad(vals[j], w_col[j]), character(1L))),
+          collapse = "  ")
+  }
+  hdr_line <- line("", hdr)
+  body <- vapply(seq_along(rows), function(i) line(rows[i], cells[i, ]),
+                 character(1L))
+  Jtxt <- if (is.null(grid$n_groups) || !is.finite(grid$n_groups)) {
+    "the"
+  } else {
+    grid$n_groups
+  }
+  head <- sprintf(paste0(
+    "[plan] prior share of the group-level estimates (average over %s ",
+    "groups; near 1 = the group's own data barely move it)"), Jtxt)
+  foot <- sprintf(paste0(
+    "  '*' 0.90-0.95, '**' 0.95-0.99, '***' > 0.99 on the used column ",
+    "(rwt = %s)."), .rGLMM_rwt_label(rw[used_col]))
+  if (!is.null(tv_tol)) {
+    foot <- c(
+      "  sweeps (best): admissible start, D = sqrt(q / (1 - lambda*)).",
+      "  Repeated Newton steps end there. The certified run is somewhat longer.",
+      foot)
+  }
+  paste(c(head, hdr_line, body, foot), collapse = "\n")
+}
+
 #' Local-Gaussian rate at the ICM mode
+#'
+#' Also carries \code{component_shrinkage}, the per-component average prior
+#' share of the group-effect estimates at full curvature
+#' (\code{.two_block_component_shrinkage()}), and for non-Gaussian families
+#' with the used ridge weight below 1, \code{component_shrinkage_ridge}, the
+#' same shares at that ridge curvature (comparable to \code{lambda*_ridge}).
+#' The used weight may be raised above the requested \code{rwt} by
+#' \code{.rGLMM_apply_rwt_lambda_cap()}; \code{rwt_used},
+#' \code{rwt_requested} and \code{rwt_cap} record the decision.
+#' \code{rwt_grid} holds the prior shares and \code{lambda*} at weights
+#' \code{1}, \code{0.5}, \code{0.1}, \code{0.05} and \code{0.01}. The weight
+#' used is an extra last column only when it is not one of those.
 #' @noRd
 .rGLMM_rate_at_mode <- function(
     design,
@@ -1339,20 +1659,12 @@ NULL
     b_mode,
     group_levels,
     is_gaussian,
-    rwt = 0.01
+    rwt = 0.01,
+    rwt_lambda_max = NULL
 ) {
-  # Accepted for a later ridge-rate calculation. Not applied in this pass.
-  force(rwt)
   if (is_gaussian) {
-    two_block_rate_from_pfamily_list(
-      x                 = design$D,
-      group             = design$group,
-      x_hyper           = design$W,
-      prior_list_block1 = dispprior_list,
-      pfamily_list      = pfamily_list,
-      family            = gaussian(),
-      group_levels      = group_levels
-    )
+    fam_use <- gaussian()
+    w_use   <- NULL
   } else {
     mode_w <- two_block_mode_weights(
       x            = design$D,
@@ -1362,17 +1674,109 @@ NULL
       group_levels = group_levels,
       y            = design$y
     )
-    two_block_rate_from_pfamily_list(
+    fam_use <- family
+    w_use   <- mode_w$weights
+  }
+  rate <- two_block_rate_from_pfamily_list(
+    x                 = design$D,
+    group             = design$group,
+    x_hyper           = design$W,
+    prior_list_block1 = dispprior_list,
+    pfamily_list      = pfamily_list,
+    weights           = w_use,
+    family            = fam_use,
+    group_levels      = group_levels
+  )
+  rate$component_shrinkage <- .two_block_component_shrinkage(
+    x                 = design$D,
+    group             = design$group,
+    x_hyper           = design$W,
+    prior_list_block1 = dispprior_list,
+    pfamily_list      = pfamily_list,
+    weights           = w_use,
+    family            = fam_use,
+    group_levels      = group_levels
+  )
+  lam_at <- if (is_gaussian) {
+    NULL
+  } else {
+    function(r) {
+      two_block_rate_from_pfamily_list(
+        x                 = design$D,
+        group             = design$group,
+        x_hyper           = design$W,
+        prior_list_block1 = dispprior_list,
+        pfamily_list      = pfamily_list,
+        weights           = r * w_use,
+        family            = fam_use,
+        group_levels      = group_levels,
+        warn_slow         = FALSE
+      )$lambda_star
+    }
+  }
+  cap_info <- .rGLMM_apply_rwt_lambda_cap(
+    rwt          = rwt,
+    lam_at       = lam_at,
+    lambda_full  = rate$lambda_star,
+    is_gaussian  = is_gaussian,
+    cap          = rwt_lambda_max
+  )
+  rwt_use <- cap_info$rwt_used
+  if (!is_gaussian && is.numeric(rwt_use) && length(rwt_use) == 1L &&
+      is.finite(rwt_use) && rwt_use > 0 && rwt_use < 1) {
+    rate$component_shrinkage_ridge <- .two_block_component_shrinkage(
       x                 = design$D,
       group             = design$group,
       x_hyper           = design$W,
       prior_list_block1 = dispprior_list,
       pfamily_list      = pfamily_list,
-      weights           = mode_w$weights,
-      family            = family,
+      weights           = rwt_use * w_use,
+      family            = fam_use,
       group_levels      = group_levels
     )
+    rate$component_shrinkage_rwt <- rwt_use
   }
+  if (!is_gaussian && !is.null(w_use)) {
+    grid_r <- .rGLMM_rwt_grid_weights(rwt_use)
+    shrink_at <- function(r) {
+      if (abs(r - 1) < 1e-8) return(rate$component_shrinkage)
+      if (!is.null(rate$component_shrinkage_ridge) &&
+          abs(r - rwt_use) < 1e-8) {
+        return(rate$component_shrinkage_ridge)
+      }
+      .two_block_component_shrinkage(
+        x                 = design$D,
+        group             = design$group,
+        x_hyper           = design$W,
+        prior_list_block1 = dispprior_list,
+        pfamily_list      = pfamily_list,
+        weights           = r * w_use,
+        family            = fam_use,
+        group_levels      = group_levels
+      )
+    }
+    lam_of <- function(r) {
+      if (abs(r - 1) < 1e-8) return(rate$lambda_star)
+      if (is.finite(cap_info$lambda_used) && abs(r - rwt_use) < 1e-8) {
+        return(cap_info$lambda_used)
+      }
+      lam_at(r)
+    }
+    shares <- do.call(cbind, lapply(grid_r, shrink_at))
+    rownames(shares) <- names(rate$component_shrinkage)
+    rate$rwt_grid <- list(
+      rwt       = grid_r,
+      used      = rwt_use,
+      shares    = shares,
+      lambda    = vapply(grid_r, lam_of, numeric(1)),
+      n_groups  = rate$dims$J,
+      q         = rate$dims$q
+    )
+  }
+  rate$rwt_used <- rwt_use
+  rate$rwt_requested <- cap_info$rwt_requested
+  rate$rwt_cap <- cap_info
+  rate
 }
 
 #' Sweep index from a start at the joint mode of the ridge model
@@ -1590,14 +1994,26 @@ NULL
 #' Same rule as the glmbayesCore samplers: a 5-minute threshold, a
 #' \code{[y/N]} prompt in interactive sessions, and automatic continuation
 #' otherwise. Declining stops with an error.
+#' @param likely_cause Optional text from \code{.two_block_shrinkage_text()},
+#'   shown with the estimate and in the stop message.
 #' @noRd
-.rGLMM_confirm_long_run <- function(est_secs, threshold_secs = 300) {
+.rGLMM_confirm_long_run <- function(est_secs, threshold_secs = 300,
+                                    likely_cause = NULL) {
   if (!is.finite(est_secs) || est_secs <= threshold_secs) {
     return(invisible(TRUE))
   }
   message(sprintf("Estimated main run exceeds %s (%s).",
                   .rGLMM_format_secs(threshold_secs),
                   .rGLMM_format_secs(est_secs)))
+  remedy <- "A larger rwt reduces the number of sweeps."
+  if (!is.null(likely_cause)) {
+    message("Likely cause: weakly identified group-level effects: ",
+            likely_cause)
+    remedy <- paste0(
+      "A larger rwt, or dropping or simplifying the flagged random ",
+      "effects (", likely_cause, "), reduces the number of sweeps."
+    )
+  }
   if (!interactive()) {
     message("Non-interactive session: proceeding automatically.")
     return(invisible(TRUE))
@@ -1608,8 +2024,8 @@ NULL
       return(invisible(TRUE))
     }
     if (ans %in% c("n", "no", "2", "")) {
-      stop("Simulation stopped by user after time estimate. ",
-           "A larger rwt reduces the number of sweeps.", call. = FALSE)
+      stop("Simulation stopped by user after time estimate. ", remedy,
+           call. = FALSE)
     }
     message("Invalid input. Please enter y (continue) or N (stop).")
   }
@@ -2215,6 +2631,7 @@ rGLMM_reg_known_vcov <- function(
     rate_calibration    = NULL,
     collect_block1      = TRUE,
     rwt                 = 0.01,
+    rwt_lambda_max      = NULL,
     gradient            = FALSE,
     newton              = FALSE,
     mc_alpha            = 0.05,
@@ -2232,6 +2649,7 @@ rGLMM_reg_known_vcov <- function(
     group_name, family, mode_gap_max,
     gap_tol, pfamily_list, dispprior_list,
     rwt = rwt,
+    rwt_lambda_max = rwt_lambda_max,
     mc_args = .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
                                          mc_target_pct)
   )
@@ -2291,6 +2709,7 @@ rGLMM_reg_estimated_vcov <- function(
     rate_calibration    = NULL,
     collect_block1      = TRUE,
     rwt                 = 0.01,
+    rwt_lambda_max      = NULL,
     gradient            = FALSE,
     newton              = FALSE,
     mc_alpha            = 0.05,
@@ -2308,6 +2727,7 @@ rGLMM_reg_estimated_vcov <- function(
     group_name, family, mode_gap_max,
     gap_tol, pfamily_list, dispprior_list,
     rwt = rwt,
+    rwt_lambda_max = rwt_lambda_max,
     mc_args = .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
                                          mc_target_pct)
   )
@@ -2366,6 +2786,7 @@ rGLMM_reg <- function(
     rate_calibration    = NULL,
     collect_block1      = TRUE,
     rwt                 = 0.01,
+    rwt_lambda_max      = NULL,
     gradient            = FALSE,
     newton              = FALSE,
     mc_alpha            = 0.05,
@@ -2382,6 +2803,7 @@ rGLMM_reg <- function(
     group_name, family, mode_gap_max,
     gap_tol, pfamily_list, dispprior_list,
     rwt = rwt,
+    rwt_lambda_max = rwt_lambda_max,
     mc_args = .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
                                          mc_target_pct)
   )

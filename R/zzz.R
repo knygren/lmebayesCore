@@ -58,6 +58,9 @@
 }
 
 .onLoad <- function(libname, pkgname) {
+  if (!"lmebayesCore.rwt_lambda_max" %in% names(options())) {
+    options(lmebayesCore.rwt_lambda_max = 0.99)
+  }
   if (!requireNamespace("glmbayesCore", quietly = TRUE)) {
     stop(
       "Package 'glmbayesCore' (>= 0.5.5) is required by 'lmebayesCore' but is ",

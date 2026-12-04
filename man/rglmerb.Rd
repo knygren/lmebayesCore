@@ -21,6 +21,7 @@ rglmerb(
   sim_method = "DEFAULT",
   simulate = TRUE,
   rwt = 0.01,
+  rwt_lambda_max = NULL,
   gradient = FALSE,
   newton = FALSE,
   mc_alpha = 0.05,
@@ -80,8 +81,12 @@ Ignored when \code{simulate = FALSE}.}
 posterior samples. When \code{FALSE}, return point estimates only via
 \code{\link{rglmerb_point}} (no MCMC).}
 
-\item{rwt}{Ridge weight in \code{(0, 1]}, default \code{0.01}. Stored on
-the returned object. For a non-Gaussian family it sets the main-stage
+\item{rwt}{Ridge weight in \code{(0, 1]}, default \code{0.01}. For a
+non-Gaussian family the weight stored on the fit is this value, raised
+when \code{lambda*_ridge} at it exceeds \code{rwt_lambda_max}, up to
+option \code{lmebayesCore.rwt_max} (default \code{0.5}). The Gaussian
+branch stores it unchanged. For
+a non-Gaussian family it sets the main-stage
 sweep count, certified for a start at the joint posterior mode
 (Corollaries 4.7 and 4.8 with the offsets of Propositions F.2 and F.3,
 Lemma 4.5 and Corollary 4.6 of
@@ -95,6 +100,13 @@ log-likelihood at the posterior mode) is added to the group prior, which
 completes the modified target. \code{rwt} must be below 1 there. Other non-Gaussian models leave the likelihood
 unchanged. The Gaussian
 branch checks it and does not forward it.}
+
+\item{rwt_lambda_max}{Cap on \code{lambda*_ridge} in \code{(0, 1)}.
+\code{NULL} (default) reads option \code{lmebayesCore.rwt_lambda_max}
+(default \code{0.99}; \code{options(lmebayesCore.rwt_lambda_max = NULL)}
+turns the raise off). A number overrides the option for this call.
+\code{NA} keeps the supplied \code{rwt}. Ignored for a Gaussian family
+and when \code{simulate = FALSE}.}
 
 \item{gradient, newton, mc_alpha, mc_target_pct}{Monte Carlo certificate
 for the non-Gaussian main-stage sweep count; see
@@ -136,8 +148,11 @@ non-Gaussian family, \code{convergence_info$ridge} holds the
 joint-mode-start count at curvature weights scaled by \code{rwt}
 (with the gradient bound \code{G} and starting constant \code{D}),
 and that count is the main-stage length.}
-\item{\code{rwt}}{Ridge weight supplied to the call (see the
-\code{rwt} argument for where it is applied).}
+\item{\code{rwt}}{Ridge weight used (see the \code{rwt} argument): the
+supplied weight, raised for a non-Gaussian family when
+\code{lambda*_ridge} would otherwise exceed \code{rwt_lambda_max}.}
+\item{\code{rwt_requested}}{Ridge weight supplied to the call, before
+any raise.}
 \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 used (\code{gradient} is \code{TRUE} when \code{newton} is;

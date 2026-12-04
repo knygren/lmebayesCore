@@ -49,8 +49,12 @@ sweeps.}
 
 \item{offset_missing, weights_missing}{See \code{\link{rlmerb_point}}.}
 
-\item{rwt}{Ridge weight in \code{(0, 1]}, default \code{0.01}. Stored on
-the returned object. For a non-Gaussian family it sets the main-stage
+\item{rwt}{Ridge weight in \code{(0, 1]}, default \code{0.01}. For a
+non-Gaussian family the weight stored on the fit is this value, raised
+when \code{lambda*_ridge} at it exceeds \code{rwt_lambda_max}, up to
+option \code{lmebayesCore.rwt_max} (default \code{0.5}). The Gaussian
+branch stores it unchanged. For
+a non-Gaussian family it sets the main-stage
 sweep count, certified for a start at the joint posterior mode
 (Corollaries 4.7 and 4.8 with the offsets of Propositions F.2 and F.3,
 Lemma 4.5 and Corollary 4.6 of

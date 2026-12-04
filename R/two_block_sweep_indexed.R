@@ -727,12 +727,22 @@
 #' splits mode finding into its parts (\code{group_mode}) when
 #' \code{mode_timing} is non-empty: the "kernel" shares inside vmmin and the
 #' Hessian are the C++ f2/f3 calls, followed by their count and mean cost.
+#' A fourth line splits "other" when \code{other_timing} is non-empty:
+#' prior means, per-chain allocation, the warm-start step, building the
+#' group call's arguments (\code{call_pack}), the call time not covered by
+#' its parts (\code{api_boundary}: C API, argument conversion, RNG sync and
+#' the returned list), glmbayesCore's input checks (\code{glmb_pre}) and
+#' draw-input packing (\code{glmb_pack}), reading the result
+#' (\code{call_unpack}), the bookkeeping after each group (\code{post}),
+#' placement, and \code{rest} (loop overhead and timer reads).
 #' @param timing The \code{timing} element of \code{.two_block_sweep_cpp()}.
 #' @param mode_timing Its \code{mode_timing} element.
+#' @param other_timing Its \code{other_timing} element.
 #' @return No return value, called for side effects.
 #' @noRd
 .two_block_timing_message <- function(timing, stage_label, n_chains,
-                                      inner_sweeps, mode_timing = NULL) {
+                                      inner_sweeps, mode_timing = NULL,
+                                      other_timing = NULL) {
   if (is.null(timing)) return(invisible(NULL))
   tm <- as.list(timing)
   lbl <- if (is.null(stage_label) || !nzchar(stage_label[1L])) {
@@ -747,10 +757,31 @@
   head <- sprintf("[%s timing] %d chains x %d sweeps: block1 %.1f s, block2 %.1f s",
                   lbl, as.integer(n_chains), as.integer(inner_sweeps), b1, b2)
   if (sum(t_parts) > 0 && b1 > 0) {
-    secs <- c(t_parts, other = max(0, b1 - sum(t_parts)))
+    other <- max(0, b1 - sum(t_parts))
+    secs <- c(t_parts, other = other)
     pct <- 100 * secs / b1
     detail <- paste(sprintf("%s %.0f%% (%.1f s)", names(secs), pct, secs),
                     collapse = ", ")
+    other_line <- ""
+    if (length(other_timing) > 0L) {
+      ot <- pmax(as.numeric(other_timing), 0)
+      names(ot) <- names(other_timing)
+      ot <- c(ot, rest = max(0, other - sum(ot)))
+      other_line <- paste0("\n  other parts: ", paste(
+        sprintf("%s %.0f%% (%.2f s)", names(ot), 100 * ot / b1, ot),
+        collapse = ", "))
+      n_calls <- if (length(mode_timing) > 0L) {
+        as.list(mode_timing)[["calls"]]
+      } else {
+        NULL
+      }
+      if (!is.null(n_calls) && n_calls > 0) {
+        us <- 1e6 * ot[c("warm", "api_boundary", "post")] / n_calls
+        other_line <- paste0(other_line, sprintf(
+          "\n  per mode call: warm %.1f us, api_boundary %.1f us, post %.1f us",
+          us[[1]], us[[2]], us[[3]]))
+      }
+    }
     mode_line <- ""
     mt_total <- tm[["mode"]]
     if (length(mode_timing) > 0L && mt_total > 0) {
@@ -787,7 +818,7 @@
         }
       }
     }
-    message(head, "\n  block1 parts: ", detail, mode_line)
+    message(head, "\n  block1 parts: ", detail, other_line, mode_line)
   } else {
     message(head)
   }
@@ -1388,7 +1419,8 @@
   )
   if (isTRUE(getOption("lmebayesCore.block_timing", FALSE))) {
     .two_block_timing_message(state$timing, stage_label, n_chains,
-                              inner_sweeps, state$mode_timing)
+                              inner_sweeps, state$mode_timing,
+                              state$other_timing)
   }
   if (identical(getOption("lmebayesCore.mode_method"), "compare")) {
     .two_block_mode_compare_message(state$mode_compare, stage_label)

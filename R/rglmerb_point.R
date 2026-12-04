@@ -126,7 +126,8 @@ rglmerb_point <- function(
     offset                = off,
     offset2               = offset2,
     prior.weights         = prior.weights,
-    rwt                   = rwt
+    rwt                   = rwt,
+    rwt_requested         = rwt
   )
   class(out) <- c("rglmerb", "list")
   out

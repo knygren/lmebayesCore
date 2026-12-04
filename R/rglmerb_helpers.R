@@ -75,6 +75,7 @@
     offset_missing = FALSE,
     weights_missing = FALSE,
     rwt           = 0.01,
+    rwt_lambda_max = NULL,
     mc_args       = .lmebayes_validate_mc_args()
 ) {
   block1_prior <- .lmebayes_block1_prior_list(prior, group.dispersion = NULL)
@@ -108,7 +109,8 @@
     progbar         = progbar,
     stage_verbose   = verbose,
     collect_block1  = collect_block1,
-    rwt             = rwt
+    rwt             = rwt,
+    rwt_lambda_max  = rwt_lambda_max
   ), mc_args)
 }
 
@@ -129,6 +131,7 @@
     offset_missing = FALSE,
     weights_missing = FALSE,
     rwt           = 0.01,
+    rwt_lambda_max = NULL,
     mc_args       = .lmebayes_validate_mc_args()
 ) {
   route_key <- .lmebayes_reg_route_key(
@@ -153,6 +156,7 @@
     offset_missing = offset_missing,
     weights_missing = weights_missing,
     rwt            = rwt,
+    rwt_lambda_max = rwt_lambda_max,
     mc_args        = mc_args
   )
   out <- do.call(route$export_fn, args)

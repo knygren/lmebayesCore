@@ -41,6 +41,7 @@ rGLMM_reg_known_vcov(
   rate_calibration = NULL,
   collect_block1 = TRUE,
   rwt = 0.01,
+  rwt_lambda_max = NULL,
   gradient = FALSE,
   newton = FALSE,
   mc_alpha = 0.05,
@@ -73,6 +74,7 @@ rGLMM_reg_estimated_vcov(
   rate_calibration = NULL,
   collect_block1 = TRUE,
   rwt = 0.01,
+  rwt_lambda_max = NULL,
   gradient = FALSE,
   newton = FALSE,
   mc_alpha = 0.05,
@@ -105,6 +107,7 @@ rGLMM_reg(
   rate_calibration = NULL,
   collect_block1 = TRUE,
   rwt = 0.01,
+  rwt_lambda_max = NULL,
   gradient = FALSE,
   newton = FALSE,
   mc_alpha = 0.05,
@@ -215,7 +218,16 @@ sweep) the group likelihood in both stages is raised to the power
 \code{1 - rwt}; for Poisson, binomial and Gamma the ridge term at the
 posterior mode is added to the group prior.
 \code{rwt} must be below 1 there. \code{rGLMM_reg_estimated_vcov}
-leaves the likelihood unchanged.}
+leaves the likelihood unchanged. For a non-Gaussian family the weight
+is raised above this value when \code{lambda*_ridge} at it exceeds
+\code{rwt_lambda_max}, up to option \code{lmebayesCore.rwt_max}
+(default \code{0.5}).}
+
+\item{rwt_lambda_max}{Cap on \code{lambda*_ridge} in \code{(0, 1)}.
+\code{NULL} (default) reads option \code{lmebayesCore.rwt_lambda_max}
+(default \code{0.99}; \code{options(lmebayesCore.rwt_lambda_max = NULL)}
+turns the raise off). A number overrides the option for this call.
+\code{NA} keeps the supplied \code{rwt}. Ignored for a Gaussian family.}
 
 \item{gradient}{Logical, default \code{FALSE}. With the default the
 main stage runs the certified count from the a priori gradient bound
@@ -283,10 +295,14 @@ weights scaled by \code{rwt} (\code{lambda_star}, \code{q},
 \code{sum_q}, gradient bound \code{G}, starting constant \code{D},
 \code{k}, \code{m_convergence}). That count is the main-stage
 length.}
-\item{\code{rwt}}{Ridge weight supplied to the call. It sets the
-non-Gaussian main-stage sweep count and, in
+\item{\code{rwt}}{Ridge weight used. For a non-Gaussian family this
+is the supplied weight, raised when \code{lambda*_ridge} at that
+weight would exceed \code{rwt_lambda_max}. It
+sets the non-Gaussian main-stage sweep count and, in
 \code{rGLMM_reg_known_vcov}, scales the group likelihood weights by
 \code{1 - rwt}.}
+\item{\code{rwt_requested}}{Ridge weight supplied to the call, before
+any raise.}
 \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 used (\code{gradient} is \code{TRUE} when \code{newton} is;

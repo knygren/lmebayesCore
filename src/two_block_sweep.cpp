@@ -185,6 +185,17 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
   // (group-major only), then block-1 and block-2 wall time.
   double t_parts[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
   double t_block1 = 0.0, t_block2 = 0.0;
+  // Block-1 seconds outside those parts (group-major only); api_boundary is
+  // the rNormalGLMGroupChains call time not covered by its parts and
+  // timing_other.
+  double o_prior = 0.0, o_alloc = 0.0, o_warm = 0.0, o_pack = 0.0,
+         o_api = 0.0, o_gpre = 0.0, o_gpack = 0.0, o_unpack = 0.0,
+         o_post = 0.0, o_place = 0.0;
+  const auto since = [](std::chrono::steady_clock::time_point t0) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                         t0)
+        .count();
+  };
   // rNormalGLMGroupChains setup_timing and mode_compare, combined over calls
   // (see header).
   NumericVector setup_parts;
@@ -219,8 +230,11 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
 
     auto t_start = std::chrono::steady_clock::now();
     if (group_major) {
+      auto t_o = std::chrono::steady_clock::now();
       std::vector<NumericMatrix> mu_D;
       const NumericVector mu_all = groups_prior_mean_all(spec, fixef, n, &mu_D);
+      o_prior += since(t_o);
+      t_o = std::chrono::steady_clock::now();
 
       // Replayed chains keep their coef and skip the group loop.
       std::vector<NumericMatrix> coef(n);
@@ -235,10 +249,12 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
       }
 
       std::vector<double> iters_sum(n, 0.0);
+      o_alloc += since(t_o);
       if (!active.empty()) {
         const int na = static_cast<int>(active.size());
         ThrottledBar bar(progbar, static_cast<double>(J), prefix_groups);
         for (int j = 0; j < J; ++j) {
+          t_o = std::chrono::steady_clock::now();
           NumericMatrix start(0, 0);
           if (warm) {
             start = NumericMatrix(l1, na);
@@ -266,14 +282,26 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
               }
             }
           }
+          o_warm += since(t_o);
           const GroupChainsDraw d1 =
               group_chains_draw(spec, gdata[j], mu_all, j, active, group_check,
                                 mode_method, setup_method, start, warm_method,
                                 hess_method);
+          t_o = std::chrono::steady_clock::now();
           const NumericMatrix& cj = use_mode ? d1.coef_mode : d1.coef;
+          double in_api = 0.0;
           for (int p = 0; p < 5 && p < d1.timing.size(); ++p) {
             t_parts[p] += d1.timing[p];
+            in_api += d1.timing[p];
           }
+          if (d1.timing_other.size() >= 2) {
+            o_gpre += d1.timing_other[0];
+            o_gpack += d1.timing_other[1];
+            in_api += d1.timing_other[0] + d1.timing_other[1];
+          }
+          o_pack += d1.t_pack;
+          o_unpack += d1.t_unpack;
+          o_api += d1.t_api - in_api;
           named_add(setup_parts, d1.setup_timing);
           named_add(mode_parts, d1.mode_timing);
           named_add(setup_cmp, d1.setup_compare);
@@ -310,6 +338,7 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
             iters_sum[i] += d1.iters[c];
           }
           bar.update(j + 1.0);
+          o_post += since(t_o);
         }
         for (int i : active) {
           it1[i] = iters_sum[i] / J;
@@ -319,6 +348,7 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
         lmecore::progress_bar_finish(false);
       }
 
+      t_o = std::chrono::steady_clock::now();
       for (int i = 0; i < n; ++i) {
         obs.groups_seen(mi, i, mu_D[i], coef[i], it1[i]);
         const NumericMatrix b_i = groups_place(spec, coef[i]);
@@ -329,6 +359,7 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
         }
         iters_ranef[i] = iters_ranef[i] + it1[i];
       }
+      o_place += since(t_o);
     } else {
       ThrottledBar bar(progbar, static_cast<double>(n), prefix_groups);
       for (int i = 0; i < n; ++i) {
@@ -412,6 +443,12 @@ List two_block_sweep(const TwoBlockIndexSpec& spec_in, const NumericVector& b_in
           Named("eval") = t_parts[2], Named("finalize") = t_parts[3],
           Named("simulate") = t_parts[4], Named("block1") = t_block1,
           Named("block2") = t_block2),
+      Named("other_timing") = NumericVector::create(
+          Named("prior_mean") = o_prior, Named("alloc") = o_alloc,
+          Named("warm") = o_warm, Named("call_pack") = o_pack,
+          Named("api_boundary") = o_api, Named("glmb_pre") = o_gpre,
+          Named("glmb_pack") = o_gpack, Named("call_unpack") = o_unpack,
+          Named("post") = o_post, Named("place") = o_place),
       Named("setup_timing") = setup_parts,
       Named("mode_timing") = mode_parts,
       Named("setup_compare") = setup_cmp,

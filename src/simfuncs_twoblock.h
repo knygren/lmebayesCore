@@ -192,6 +192,10 @@ Rcpp::NumericVector groups_prior_mean_all(
 /// `eval_compare` the legacy / batch envelope evaluation comparison and
 /// `std_compare` the legacy / direct standardization comparison and
 /// `std_timing` the time per step of the direct standardization.
+/// `t_pack`, `t_api` and `t_unpack` are the seconds spent building the
+/// arguments, in the rNormalGLMGroupChains call and reading its result;
+/// `timing_other` is its pre / pack time outside the five timed parts
+/// (empty when glmbayesCore does not return it).
 struct GroupChainsDraw {
   Rcpp::NumericMatrix coef;
   Rcpp::NumericMatrix coef_mode;
@@ -209,6 +213,10 @@ struct GroupChainsDraw {
   Rcpp::NumericVector eval_compare;
   Rcpp::NumericVector std_compare;
   Rcpp::NumericVector std_timing;
+  Rcpp::NumericVector timing_other;
+  double t_pack = 0.0;
+  double t_api = 0.0;
+  double t_unpack = 0.0;
 };
 
 /// One draw of group `j` per chain in `chains`, prior means taken from

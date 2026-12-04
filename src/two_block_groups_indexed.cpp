@@ -9,6 +9,8 @@
 #include "rng_utils.h"
 #include "simfuncs_twoblock.h"
 
+#include <chrono>
+
 using namespace Rcpp;
 
 namespace glmbayes {
@@ -158,6 +160,11 @@ GroupChainsDraw group_chains_draw(const TwoBlockIndexSpec& spec,
                                   int mode_method, int setup_method,
                                   const NumericMatrix& start,
                                   int warm_method, int hess_method) {
+  using steady = std::chrono::steady_clock;
+  const auto secs = [](steady::time_point t0) {
+    return std::chrono::duration<double>(steady::now() - t0).count();
+  };
+  auto t0 = steady::now();
   const int l1 = spec.l1;
   const int J = spec.J;
   const int nc = static_cast<int>(chains.size());
@@ -182,6 +189,8 @@ GroupChainsDraw group_chains_draw(const TwoBlockIndexSpec& spec,
   const RObject hess_method_r = wrap(hess_method);
   const bool has_start = start.nrow() == l1 && start.ncol() == nc;
   const RObject start_r = has_start ? RObject(start) : RObject(R_NilValue);
+  const double t_pack = secs(t0);
+  t0 = steady::now();
   List out;
   {
     glmbayes::rng::RSyncScope rng_sync;
@@ -190,7 +199,14 @@ GroupChainsDraw group_chains_draw(const TwoBlockIndexSpec& spec,
         family, link, gridtype, n_envopt, off, check_r, off, mode_method_r,
         setup_method_r, start_r, warm_method_r, hess_method_r);
   }
+  const double t_api = secs(t0);
+  t0 = steady::now();
   GroupChainsDraw d;
+  d.t_pack = t_pack;
+  d.t_api = t_api;
+  d.timing_other = out.containsElementNamed("timing_other")
+                       ? as<NumericVector>(out["timing_other"])
+                       : NumericVector(0);
   d.coef = as<NumericMatrix>(out["coefficients"]);
   d.coef_mode = as<NumericMatrix>(out["coef.mode"]);
   d.mode_hessian = out.containsElementNamed("mode_hessian")
@@ -233,6 +249,7 @@ GroupChainsDraw group_chains_draw(const TwoBlockIndexSpec& spec,
   d.mode_compare = out.containsElementNamed("mode_compare")
                        ? as<NumericVector>(out["mode_compare"])
                        : NumericVector(0);
+  d.t_unpack = secs(t0);
   return d;
 }
 
