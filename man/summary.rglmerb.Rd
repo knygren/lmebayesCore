@@ -4,7 +4,7 @@
 \alias{summary.rglmerb}
 \title{Summary for an rglmerb fit}
 \usage{
-\method{summary}{rglmerb}(object, groups = NULL, ...)
+\method{summary}{rglmerb}(object, groups = NULL, ridge_weights = c("psis", "raw", "none"), ...)
 }
 \arguments{
 \item{object}{An \code{rglmerb} fit.}
@@ -12,15 +12,33 @@
 \item{groups}{Optional groups to include in the group-effect detail.
 Passed through to \code{summary.rlmerb()}.}
 
-\item{...}{Passed to \code{summary.rlmerb()}.}
+\item{ridge_weights}{Which importance weights to apply: \code{"psis"}
+(default; Pareto-smoothed, falling back to the raw weights when
+smoothing was not possible), \code{"raw"} (the normalized
+\code{exp(rwt * h)} weights), or \code{"none"} (the ridged draws as
+stored).}
+
+\item{...}{Ignored.}
 }
 \value{
 An object of class \code{"summary.rlmerb"}, as returned by
-\code{summary.rlmerb()} in \pkg{glmbayesCore}.
+\code{summary.rlmerb()} in \pkg{glmbayesCore}. Its \code{ridge_weights}
+component is the weighting mode used, and \code{weighting} is a list with
+\code{mode}, \code{type} (label of the weights applied), \code{applied}
+(logical), \code{rwt}, \code{n}, \code{ess}, \code{k_hat} and \code{tv},
+or \code{NULL} when the fit carries no importance weights.
 }
 \description{
-Uses \code{summary.rlmerb()} from \pkg{glmbayesCore}, which accepts an
-\code{rglmerb} fit as well as an \code{rlmerb} fit.
+Uses the \code{summary.rlmerb()} builder from \pkg{glmbayesCore}, which
+accepts an \code{rglmerb} fit as well as an \code{rlmerb} fit.
+}
+\details{
+The stored draws come from the ridged target at \code{rwt}. By default the
+posterior means, SDs, Monte Carlo errors, tail probabilities and
+percentiles are importance-weighted back to the \code{rwt = 0} posterior
+with the weights in \code{object$ridge_weights}. Fits without importance
+weights (\code{gaussian()}, ING, or \code{simulate = FALSE}) are summarized
+unweighted whatever \code{ridge_weights} is set to.
 }
 \seealso{
 \code{\link[glmbayesCore]{summary.rlmerb}}
