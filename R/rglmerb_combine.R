@@ -22,9 +22,9 @@
 #'   \code{popef.means} and the other means are recomputed, and
 #'   \code{ridge_weights} (when present) is rebuilt from the pooled ridge
 #'   gaps. All other components are those of the first fit.
-#' @seealso \code{\link{rglmerb}}
+#' @seealso \code{\link{rglmerb}}, \code{\link{rglmerb_topup}}
 #' @export
-combine_rglmerb <- function(...) {
+rglmerb_combine <- function(...) {
   fits <- .lmebayes_combine_args(...)
   .lmebayes_combine_check(fits, "design", "rglmerb")
   out <- .lmebayes_combine_draws(fits)

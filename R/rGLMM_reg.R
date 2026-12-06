@@ -520,8 +520,7 @@ NULL
     }
   }
 
-  icm_info <- NULL
-  design_icm <- list(
+  design <- list(
     y             = y,
     D             = D,
     group         = factor(group, levels = group_levels),
@@ -529,8 +528,24 @@ NULL
     groupef.names = re_names,
     group_name    = group_name
   )
+  plan <- inp$plan
+  if (!is.null(plan)) {
+    return(.rGLMM_reg_run_topup(
+      inp            = inp,
+      plan           = plan,
+      design         = design,
+      sweep_fn       = sweep_fn,
+      draw_engine    = draw_engine,
+      collect_block1 = collect_block1,
+      progbar_use    = isTRUE(progbar) || isTRUE(verbose) ||
+        isTRUE(stage_verbose),
+      result_class   = result_class,
+      cl             = cl
+    ))
+  }
+
   icm <- .two_block_icm_at_start(
-    design       = design_icm,
+    design       = design,
     prior_list   = dispprior_list,
     pfamily_list = pfamily_list,
     re_names     = re_names,
@@ -560,27 +575,8 @@ NULL
     ))
   }
 
-  design <- list(
-    y             = y,
-    D             = D,
-    group         = factor(group, levels = group_levels),
-    W             = W,
-    groupef.names = re_names,
-    group_name    = group_name
-  )
-
-  sweep_fn_use <- sweep_fn
-  if (!identical(sweep_fn, rGLMM_sweep)) {
-    index_map <- .two_block_index_map(
-      design       = design,
-      re_names     = re_names,
-      group_levels = group_levels,
-      fixef_start  = fixef_mode
-    )
-    sweep_fn_use <- function(...) {
-      sweep_fn(..., index_map = index_map)
-    }
-  }
+  sweep_fn_use <- .rGLMM_bind_sweep_fn(sweep_fn, design, re_names,
+                                       group_levels, fixef_mode)
 
   fixef_mode_ref <- fixef_mode
   b_mode_ref     <- b_start
@@ -1050,6 +1046,9 @@ NULL
       rwt            = rwt
     )
     pilot_secs <- proc.time()[["elapsed"]] - pilot_t0
+    convergence_info$timing <- list(
+      pilot = pilot_secs / (n_pilot * m_convergence_pilot)
+    )
 
     if (!timing_only) {
       pilot_chisq <- .two_block_pilot_chisq_test(
@@ -1185,55 +1184,113 @@ NULL
     }
   }
 
-  fixef_init <- .rGLMM_certified_start(ridge, fixef_init, fixef_mode,
-                                       any_non_normal)
+  .rGLMM_sample_main(
+    inp                = inp,
+    design             = design,
+    sweep_fn_use       = sweep_fn_use,
+    fixef_mode         = fixef_mode,
+    b_start            = b_start,
+    fixef_init         = .rGLMM_certified_start(ridge, fixef_init,
+                                                fixef_mode, any_non_normal),
+    ridge              = ridge,
+    rate               = rate,
+    rwt                = rwt,
+    rwt_requested      = rwt_requested,
+    m_convergence_used = m_convergence_used,
+    tau2_start_main    = tau2_start_main,
+    convergence_info   = convergence_info,
+    icm_info           = icm_info,
+    collect_block1     = collect_block1,
+    progbar_use        = progbar_use,
+    result_class       = result_class,
+    draw_engine        = draw_engine,
+    cl                 = cl,
+    pilot              = if (run_pilot) list(
+      draws = pilot_res,
+      n     = n_pilot,
+      m     = m_convergence_pilot,
+      chisq = pilot_chisq,
+      ub    = if (run_ub) pilot_ub else NULL,
+      track = pilot_raw$prior_track
+    ) else NULL,
+    tv_tol_assemble    = if (run_ub) tv_tol else NULL,
+    forecast           = ridge$ess_forecast
+  )
+}
+
+#' Bind the level-name index map to an indexed sweep function
+#' @return \code{sweep_fn}, or a wrapper passing \code{index_map}.
+#' @noRd
+.rGLMM_bind_sweep_fn <- function(sweep_fn, design, re_names, group_levels,
+                                 fixef_mode) {
+  if (identical(sweep_fn, rGLMM_sweep)) {
+    return(sweep_fn)
+  }
+  index_map <- .two_block_index_map(
+    design       = design,
+    re_names     = re_names,
+    group_levels = group_levels,
+    fixef_start  = fixef_mode
+  )
+  function(...) sweep_fn(..., index_map = index_map)
+}
+
+#' Main stage of the GLMM pipeline and the returned fit
+#'
+#' Runs \code{n} chains from \code{fixef_init} for \code{m_convergence_used}
+#' sweeps, builds the ridge importance weights and the sweep history, and
+#' assembles the result. Shared by the full pipeline and the top-up path,
+#' which supplies the plan of an earlier fit.
+#' @param pilot \code{NULL}, or a list with \code{draws}, \code{n}, \code{m},
+#'   \code{chisq}, \code{ub} and \code{track} from the pilot stage.
+#' @param tv_tol_assemble \code{tv_tol} recorded by the assembler, or
+#'   \code{NULL}.
+#' @param forecast Pre-run ESS forecast for the ridge report, or \code{NULL}.
+#' @return The assembled \code{rGLMM_reg} result.
+#' @noRd
+.rGLMM_sample_main <- function(inp, design, sweep_fn_use, fixef_mode, b_start,
+                               fixef_init, ridge, rate, rwt, rwt_requested,
+                               m_convergence_used, tau2_start_main,
+                               convergence_info, icm_info, collect_block1,
+                               progbar_use, result_class, draw_engine, cl,
+                               pilot = NULL, tv_tol_assemble = NULL,
+                               forecast = NULL) {
+  n            <- inp$n
+  re_names     <- inp$re_names
+  group_levels <- inp$group_levels
+  tv_tol       <- inp$tv_tol
+  ridge_m_ok   <- !is.null(ridge) && is.finite(ridge$m_convergence)
+
+  main_t0 <- proc.time()[["elapsed"]]
   main_raw <- sweep_fn_use(
     n_chains       = n,
     start_fixef    = fixef_init,
     inner_sweeps   = m_convergence_used,
     design         = design,
-    block1_prior   = dispprior_list,
-    pfamily_list   = pfamily_list,
-    family         = family,
+    block1_prior   = inp$dispprior_list,
+    pfamily_list   = inp$pfamily_list,
+    family         = inp$family,
     re_names       = re_names,
     group_levels   = group_levels,
     collect_block1 = collect_block1,
     progbar        = progbar_use,
     stage_label    = "main",
-    fixef_mode     = fixef_mode_ref,
-    b_mode         = b_mode_ref,
-    b_start        = b_mode_ref,
-    ptypes         = ptypes,
+    fixef_mode     = fixef_mode,
+    b_mode         = b_start,
+    b_start        = b_start,
+    ptypes         = inp$ptypes,
     tau2_start     = tau2_start_main,
     rwt            = rwt
   )
+  main_secs <- proc.time()[["elapsed"]] - main_t0
+  convergence_info$timing$main <- main_secs / (n * m_convergence_used)
+
   ridge_weights <- NULL
   if (!is.null(main_raw$ridge_h)) {
     ridge_weights <- .rGLMM_ridge_distance(main_raw$ridge_h, rwt)
     .rGLMM_report_ridge_distance(ridge_weights, rwt, show = progbar_use,
-                                 forecast = ridge$ess_forecast)
+                                 forecast = forecast)
   }
-
-  draw_engine_args <- list(
-    n_chains       = n,
-    start_fixef    = fixef_init,
-    inner_sweeps   = m_convergence_used,
-    design         = design,
-    block1_prior   = dispprior_list,
-    pfamily_list   = pfamily_list,
-    family         = family,
-    re_names       = re_names,
-    group_levels   = group_levels,
-    collect_block1 = collect_block1,
-    progbar        = progbar_use,
-    stage_label    = "main",
-    fixef_mode     = fixef_mode_ref,
-    b_mode         = b_mode_ref,
-    b_start        = b_mode_ref,
-    ptypes         = ptypes,
-    tau2_start     = tau2_start_main,
-    rwt            = rwt
-  )
 
   main_res <- .rGLMM_format_v6_out(
     v6_out       = main_raw,
@@ -1271,36 +1328,147 @@ NULL
     call                = cl,
     m_convergence       = m_convergence_used,
     convergence_info    = convergence_info,
-    pfamily_list        = pfamily_list,
-    dispprior_list      = dispprior_list,
-    family              = family,
-    groupef.mode        = ranef_mode,
-    any_non_normal      = pf_summary$any_non_normal,
+    pfamily_list        = inp$pfamily_list,
+    dispprior_list      = inp$dispprior_list,
+    family              = inp$family,
+    groupef.mode        = b_start,
+    any_non_normal      = inp$pf_summary$any_non_normal,
     design              = design,
     result_class        = result_class,
     parent_class        = "rGLMM_reg",
     draw_engine         = draw_engine,
     icm_info            = icm_info,
-    pilot_draws         = if (run_pilot) pilot_res else NULL,
-    n_pilot             = if (run_pilot) n_pilot else NULL,
-    m_convergence_pilot = if (run_pilot) m_convergence_pilot else NULL,
-    pilot_chisq         = if (run_pilot) pilot_chisq else NULL,
-    pilot_ub            = if (run_ub) pilot_ub else NULL,
-    tv_tol              = if (run_ub) tv_tol else NULL,
+    pilot_draws         = pilot$draws,
+    n_pilot             = pilot$n,
+    m_convergence_pilot = pilot$m,
+    pilot_chisq         = pilot$chisq,
+    pilot_ub            = pilot$ub,
+    tv_tol              = tv_tol_assemble,
     offset              = inp$offset,
     weights             = if (is.null(inp$weights)) 1 else inp$weights
   )
   out$rwt <- rwt
   out$rwt_requested <- rwt_requested
   out$ridge_weights <- ridge_weights
-  out <- .lmebayes_attach_mc_args(out, mc_args)
+  out <- .lmebayes_attach_mc_args(
+    out,
+    if (is.null(inp$mc_args)) .lmebayes_validate_mc_args() else inp$mc_args
+  )
   if (!is.null(main_raw$prior_track)) {
     out$prior_track <- list(
-      pilot = if (run_pilot) pilot_raw$prior_track else NULL,
+      pilot = pilot$track,
       main  = main_raw$prior_track
     )
   }
   out
+}
+
+#' Plan of an earlier GLMM fit, for a top-up run
+#'
+#' Collects what the main stage needs from a fit so the ICM mode, the rate
+#' and ridge bounds, the Monte Carlo certificate and the timing run are not
+#' repeated: the ICM point and group modes, the certified start and sweep
+#' count, \code{rwt}, the eigenvalues for the sweep-history bounds and the
+#' timing. The certificate covers the start and the sweep count, not the
+#' number of chains, so it carries over to further chains unchanged.
+#' @param fit An \code{rglmerb} or \code{glmerb} fit.
+#' @return A list used by \code{.rGLMM_reg_run_topup}.
+#' @noRd
+.rGLMM_plan_from_fit <- function(fit) {
+  cv <- if (!is.null(fit$convergence)) fit$convergence else fit$convergence_info
+  ridge <- cv$ridge
+  if (identical(fit$family$family, "gaussian")) {
+    stop("A top-up needs a non-Gaussian fit; gaussian() fits have no ",
+         "importance weights, so their ESS is n.", call. = FALSE)
+  }
+  if (isTRUE(fit$prior$any_non_normal)) {
+    stop("A top-up is not available for fits with estimated variance ",
+         "components (non-dNormal population priors).", call. = FALSE)
+  }
+  if (is.null(fit$popef) || is.null(fit$ridge_weights) || is.null(ridge) ||
+      !is.finite(ridge$m_convergence)) {
+    stop("'fit' has no certified ridge sweep count to reuse; a top-up needs ",
+         "a simulated fit with ridge importance weights.", call. = FALSE)
+  }
+  pl <- fit$pilot
+  list(
+    fixef_mode       = fit$popef.mode,
+    b_start          = fit$groupef.mode,
+    icm_info         = cv$icm_info,
+    ridge            = ridge,
+    rate             = structure(
+      list(lambda_star = cv$lambda_star, eigenvalues = cv$eigenvalues),
+      class = "two_block_rate"
+    ),
+    rwt              = fit$rwt,
+    rwt_requested    = if (is.null(fit$rwt_requested)) fit$rwt else
+      fit$rwt_requested,
+    convergence_info = cv,
+    pilot            = if (is.null(pl)) NULL else list(
+      draws = pl$draws, n = pl$n, m = pl$m_convergence, chisq = pl$chisq
+    ),
+    secs_per_chain_sweep = if (!is.null(cv$timing$main)) cv$timing$main else
+      cv$timing$pilot
+  )
+}
+
+#' Top-up main stage from the plan of an earlier fit
+#'
+#' Samples \code{inp$n} chains from the certified start of \code{plan} for
+#' its sweep count at its \code{rwt}; nothing before the main stage is
+#' recomputed. The pilot slot is copied from the earlier fit.
+#' @param plan Result of \code{.rGLMM_plan_from_fit}.
+#' @return The assembled \code{rGLMM_reg} result for the top-up draws.
+#' @noRd
+.rGLMM_reg_run_topup <- function(inp, plan, design, sweep_fn, draw_engine,
+                                 collect_block1, progbar_use, result_class,
+                                 cl) {
+  ridge <- plan$ridge
+  m <- as.integer(ridge$m_convergence)
+  n <- inp$n
+  sweep_fn_use <- .rGLMM_bind_sweep_fn(sweep_fn, design, inp$re_names,
+                                       inp$group_levels, plan$fixef_mode)
+  per <- plan$secs_per_chain_sweep
+  est <- if (is.null(per)) NA_real_ else per * n * m
+  if (isTRUE(progbar_use)) {
+    message(sprintf(
+      "[plan] top-up: %d chains x %d sweeps from the %s at rwt = %g%s",
+      n, m, ridge$start_label, plan$rwt,
+      if (is.finite(est)) sprintf(", estimated %s", .rGLMM_format_secs(est))
+      else ""
+    ))
+  }
+  .rGLMM_confirm_long_run(est)
+  forecast <- ridge$ess_forecast
+  if (!is.null(forecast)) {
+    forecast$n   <- n
+    forecast$ess <- n * forecast$ess_frac
+  }
+  .rGLMM_sample_main(
+    inp                = inp,
+    design             = design,
+    sweep_fn_use       = sweep_fn_use,
+    fixef_mode         = plan$fixef_mode,
+    b_start            = plan$b_start,
+    fixef_init         = if (is.null(ridge$start_fixef)) plan$fixef_mode else
+      ridge$start_fixef,
+    ridge              = ridge,
+    rate               = plan$rate,
+    rwt                = plan$rwt,
+    rwt_requested      = plan$rwt_requested,
+    m_convergence_used = m,
+    tau2_start_main    = .two_block_tau2_start_from_pfamily(inp$pfamily_list,
+                                                            inp$re_names),
+    convergence_info   = plan$convergence_info,
+    icm_info           = plan$icm_info,
+    collect_block1     = collect_block1,
+    progbar_use        = progbar_use,
+    result_class       = result_class,
+    draw_engine        = draw_engine,
+    cl                 = cl,
+    pilot              = plan$pilot,
+    forecast           = forecast
+  )
 }
 
 #' Indexed GLMM pipeline
