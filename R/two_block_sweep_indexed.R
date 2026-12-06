@@ -456,31 +456,46 @@
 #' @return Numeric vector of length \code{n}.
 #' @noRd
 .two_block_ridge_gap <- function(spec, b) {
+  h <- numeric(dim(b)[3L])
+  for (j in seq_len(dim(b)[1L])) {
+    h <- h + .two_block_ridge_gap_group(spec, j, t(matrix(b[j, , ],
+                                                          nrow = dim(b)[2L])))
+  }
+  h
+}
+
+#' Ridge gap of one group at a set of draws
+#'
+#' \code{l_j(b) - T_j(b)} for each row of \code{B}, with \code{T_j} the
+#' expansion stored by \code{.two_block_ridge_attach}.
+#' @param spec Spec with \code{ridge_taylor}.
+#' @param j Group index.
+#' @param B Draws x \code{p_re} matrix of group-\code{j} coefficients
+#'   (the \code{spec$d_col} columns).
+#' @return Numeric vector of length \code{nrow(B)}.
+#' @noRd
+.two_block_ridge_gap_group <- function(spec, j, B) {
   tay <- spec$ridge_taylor
-  J <- dim(b)[1L]
-  n <- dim(b)[3L]
   l1 <- ncol(spec$D)
   zero_mu <- numeric(l1)
   zero_P <- matrix(0, l1, l1)
+  r <- spec$obs_rows[[j]]
+  Xr <- spec$D[r, , drop = FALSE]
+  yr <- spec$y[r]
+  ar <- spec$offset1[r]
+  wr <- tay$wt[[j]]
+  m <- tay$m[, j]
+  g <- tay$g[, j]
+  C <- tay$C[, , j]
+  n <- nrow(B)
   h <- numeric(n)
   bD <- numeric(l1)
-  for (j in seq_len(J)) {
-    r <- spec$obs_rows[[j]]
-    Xr <- spec$D[r, , drop = FALSE]
-    yr <- spec$y[r]
-    ar <- spec$offset1[r]
-    wr <- tay$wt[[j]]
-    m <- tay$m[, j]
-    g <- tay$g[, j]
-    C <- tay$C[, , j]
-    for (i in seq_len(n)) {
-      bD[spec$d_col] <- b[j, , i]
-      d <- bD - m
-      l_b <- -as.numeric(spec$f2(b = bD, y = yr, x = Xr, mu = zero_mu,
-                                 P = zero_P, alpha = ar, wt = wr))
-      h[i] <- h[i] + (l_b - tay$l_m[j]) -
-        (sum(g * d) - 0.5 * sum(d * (C %*% d)))
-    }
+  for (i in seq_len(n)) {
+    bD[spec$d_col] <- B[i, ]
+    d <- bD - m
+    l_b <- -as.numeric(spec$f2(b = bD, y = yr, x = Xr, mu = zero_mu,
+                               P = zero_P, alpha = ar, wt = wr))
+    h[i] <- (l_b - tay$l_m[j]) - (sum(g * d) - 0.5 * sum(d * (C %*% d)))
   }
   h
 }

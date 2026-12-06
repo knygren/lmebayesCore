@@ -674,10 +674,11 @@ NULL
         alpha          = mc_set$alpha,
         tv_tol         = tv_tol,
         fixef          = fixef,
-        want_V         = want_V
+        want_V         = want_V,
+        want_gap       = want_V
       )
     }
-    ridge$mc <- mc_batch(fixef_mode, want_V = mc_set$newton)
+    ridge$mc <- mc_batch(fixef_mode, want_V = TRUE)
     if (!is.null(ridge$mc)) {
       ridge$mc$target_pct <- mc_set$target_pct
       ridge$mc$M_max      <- mc_set$M_max
@@ -727,6 +728,17 @@ NULL
         ridge$k <- ridge$m_convergence - 1L
         ridge$start_fixef <- cand_start
         ridge$start_label <- cand_label
+      }
+      at_newton <- isTRUE(ridge$mc_used) &&
+        identical(cand_label, "Newton point")
+      ridge$ess_forecast <- .rGLMM_ess_forecast(
+        if (at_newton) ridge$newton$mc else ridge$mc, ridge, rwt, n
+      )
+      if (!is.null(ridge$ess_forecast)) {
+        ridge$ess_forecast$start <- if (at_newton) "Newton point" else "ICM point"
+        if (progbar_use) {
+          message(.rGLMM_ess_forecast_message(ridge$ess_forecast))
+        }
       }
     }
   }
@@ -1198,7 +1210,8 @@ NULL
   ridge_weights <- NULL
   if (!is.null(main_raw$ridge_h)) {
     ridge_weights <- .rGLMM_ridge_distance(main_raw$ridge_h, rwt)
-    .rGLMM_report_ridge_distance(ridge_weights, rwt, show = progbar_use)
+    .rGLMM_report_ridge_distance(ridge_weights, rwt, show = progbar_use,
+                                 forecast = ridge$ess_forecast)
   }
 
   draw_engine_args <- list(
@@ -2082,9 +2095,10 @@ NULL
 #' Report the ridge distance; warn when Pareto k makes it unreliable
 #' @param rd Result of \code{.rGLMM_ridge_distance}.
 #' @param show Print the summary message.
+#' @param forecast Result of \code{.rGLMM_ess_forecast}, or \code{NULL}.
 #' @return No return value, called for side effects.
 #' @noRd
-.rGLMM_report_ridge_distance <- function(rd, rwt, show) {
+.rGLMM_report_ridge_distance <- function(rd, rwt, show, forecast = NULL) {
   k <- rd$k_hat
   if (isTRUE(show)) {
     k_txt <- if (is.na(k)) "" else sprintf(", Pareto k %.2f", k)
@@ -2099,6 +2113,12 @@ NULL
       "[ridge] distance to the rwt = 0 posterior: TV ~ %.3g (ESS %.0f of %d%s)%s",
       rd$tv, rd$ess, rd$n, k_txt, note
     ))
+    if (!is.null(forecast)) {
+      message(sprintf(
+        "[ridge] pre-run forecast was TV ~ %.3g, ESS ~ %.0f of %d",
+        forecast$tv, forecast$ess_frac * rd$n, rd$n
+      ))
+    }
   }
   if (!is.na(k) && k >= 0.7) {
     warning(sprintf(paste0(
@@ -2401,6 +2421,11 @@ NULL
 #' @param fixef Population point of the batch (same structure as
 #'   \code{fixef_mode}); the ridge stays centred at \code{b_start}.
 #' @param want_V Also return \code{V_hat}.
+#' @param want_gap With \code{want_V} and the ridge on, also return the
+#'   ridge-gap moments for \code{.rGLMM_ess_forecast}, from the first
+#'   \code{M_gap = min(M, getOption("lmebayesCore.ess_forecast_M", 2000))}
+#'   draws of each group: \code{V_within = sum_i Var_hat(d_i)} and
+#'   \code{b = sum_i A_i' Cov_hat(beta_i, d_i)}.
 #' @return List with \code{M}, \code{alpha}, \code{g} (\code{g_hat}, stacked
 #'   in \code{ridge$re_names} order), \code{g_norm}
 #'   (\code{||g_hat||_{P0^-1}}), \code{slack} (\code{sqrt(p rho / (alpha M))}),
@@ -2408,13 +2433,15 @@ NULL
 #'   \code{||g_hat||} alone, without the slack: a noisy estimate of the
 #'   exact-gradient count, not certified), \code{D_min} and \code{m_min} (with
 #'   \code{min(D, ridge$D)}), \code{V} (\code{NULL} unless \code{want_V}),
+#'   \code{gap} (\code{list(V_within, b, M_gap)}, or \code{NULL}),
 #'   \code{fixef} and \code{secs}; \code{NULL} when the ridge rate is
 #'   unusable.
 #' @noRd
 .rGLMM_mc_certificate <- function(design, dispprior_list, pfamily_list,
                                   family, re_names, group_levels, index_map,
                                   fixef_mode, b_start, rwt, ridge, M, alpha,
-                                  tv_tol, fixef = fixef_mode, want_V = FALSE) {
+                                  tv_tol, fixef = fixef_mode, want_V = FALSE,
+                                  want_gap = FALSE) {
   rho <- ridge$lambda_star
   if (is.null(ridge$P0) || !is.finite(rho) || rho >= 1 || rho < 0) {
     return(NULL)
@@ -2432,6 +2459,13 @@ NULL
   J <- length(spec$obs_rows)
   coef_bar <- matrix(0, J, ncol(spec$D))
   cov_b <- if (want_V) vector("list", J) else NULL
+  want_gap <- isTRUE(want_gap) && want_V && ridge_on &&
+    !is.null(spec$ridge_taylor)
+  M_gap <- if (want_gap) {
+    min(M, as.integer(getOption("lmebayesCore.ess_forecast_M", 2000L)))
+  } else 0L
+  gap_var <- numeric(J)
+  gap_cov <- if (want_gap) vector("list", J) else NULL
   for (j in seq_len(J)) {
     r <- spec$obs_rows[[j]]
     out <- .rNormalGLM_cpp(
@@ -2459,6 +2493,12 @@ NULL
     if (want_V) {
       cov_b[[j]] <- stats::cov(draws[, spec$d_col, drop = FALSE])
     }
+    if (want_gap) {
+      Bj <- draws[seq_len(M_gap), spec$d_col, drop = FALSE]
+      dj <- .two_block_ridge_gap_group(spec, j, Bj)
+      gap_var[j] <- stats::var(dj)
+      gap_cov[[j]] <- as.numeric(stats::cov(Bj, dj))
+    }
   }
   b_bar <- .two_block_groups_place(spec, coef_bar)
   dimnames(b_bar) <- list(group_levels, re_names)
@@ -2481,6 +2521,7 @@ NULL
     len <- vapply(ridge$re_names, function(k) length(g_hat[[k]]), integer(1L))
     rows <- split(seq_len(q_dim), rep(seq_along(len), len))
     V <- matrix(0, q_dim, q_dim)
+    b_gap <- numeric(q_dim)
     for (j in seq_len(J)) {
       A <- matrix(0, q_dim, length(re_names))
       for (a in seq_along(ridge$re_names)) {
@@ -2489,9 +2530,15 @@ NULL
           design$W[[k]][j, ] / mpl$pop.prior_list[[k]]$dispersion
       }
       V <- V + A %*% cov_b[[j]] %*% t(A)
+      if (want_gap) {
+        b_gap <- b_gap + as.numeric(A %*% gap_cov[[j]])
+      }
     }
     V <- 0.5 * (V + t(V))
   }
+  gap <- if (want_gap) {
+    list(V_within = sum(gap_var), b = b_gap, M_gap = M_gap)
+  } else NULL
   g_norm <- sqrt(max(as.numeric(crossprod(g, solve(ridge$P0, g))), 0))
   p <- if (is.finite(ridge$q)) ridge$q else nrow(ridge$P0)
   slack <- sqrt(p * rho / (alpha * M))
@@ -2516,6 +2563,7 @@ NULL
     D_min  = D_min,
     m_min  = m_of(D_min),
     V      = V,
+    gap    = gap,
     fixef  = fixef,
     secs   = proc.time()[["elapsed"]] - t0
   )
@@ -2544,15 +2592,9 @@ NULL
 #' @noRd
 .rGLMM_mc_newton_step <- function(mc, ridge, fixef, shrink = TRUE) {
   P0 <- ridge$P0
-  rho <- ridge$lambda_star
-  R <- chol(P0)
-  Ri <- backsolve(R, diag(nrow(P0)))
-  S <- crossprod(Ri, (P0 - mc$V) %*% Ri)
-  e <- eigen(0.5 * (S + t(S)), symmetric = TRUE)
-  lam <- pmin(pmax(e$values, 1 - rho), 1)
-  n_floored <- sum(lam != e$values)
-  H <- crossprod(R, e$vectors %*% (lam * t(e$vectors)) %*% R)
-  H_inv <- solve(H)
+  hs <- .rGLMM_mc_marginal_hessian(mc$V, ridge)
+  H_inv <- hs$H_inv
+  n_floored <- hs$n_floored
   delta <- as.numeric(H_inv %*% mc$g)
   L <- sqrt(max(as.numeric(crossprod(delta, P0 %*% delta)), 0))
   sigma2 <- max(sum(diag(P0 %*% H_inv %*% mc$V %*% H_inv)) / mc$M, 0)
@@ -2570,6 +2612,91 @@ NULL
   }
   list(L = L, sigma = sigma, step = step, c = c_step, n_floored = n_floored,
        delta = delta, fixef = fixef_new)
+}
+
+#' Floored marginal Hessian of the gamma posterior
+#'
+#' \code{H_hat = P0 - V_hat}, with the eigenvalues of
+#' \code{P0^{-1/2} H_hat P0^{-1/2}} clamped to \code{[1 - rho, 1]}
+#' (Lemma A.7(2)).
+#' @param V \code{V_hat} from \code{.rGLMM_mc_certificate} with
+#'   \code{want_V}.
+#' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}.
+#' @return List with \code{H}, \code{H_inv} and \code{n_floored}
+#'   (eigenvalues clamped).
+#' @noRd
+.rGLMM_mc_marginal_hessian <- function(V, ridge) {
+  P0 <- ridge$P0
+  rho <- ridge$lambda_star
+  R <- chol(P0)
+  Ri <- backsolve(R, diag(nrow(P0)))
+  S <- crossprod(Ri, (P0 - V) %*% Ri)
+  e <- eigen(0.5 * (S + t(S)), symmetric = TRUE)
+  lam <- pmin(pmax(e$values, 1 - rho), 1)
+  H <- crossprod(R, e$vectors %*% (lam * t(e$vectors)) %*% R)
+  list(H = H, H_inv = solve(H), n_floored = sum(lam != e$values))
+}
+
+#' Forecast of the ridge importance-weight ESS before the main stage
+#'
+#' The weights \code{exp(rwt h)} with \code{h = -S}, \code{S = sum_i d_i}.
+#' If \code{S} is about normal under the ridge posterior with variance
+#' \code{sigma2}, the weights are lognormal, so
+#' \code{ESS / n ~ exp(-rwt^2 sigma2)} and \code{TV ~ rwt sigma / sqrt(2 pi)}.
+#' \code{sigma2 = V_within + V_between} by the law of total variance:
+#' \code{V_within} from the batch at the start \code{c}, and
+#' \code{V_between = b' H_hat^{-1} b}, since
+#' \code{d/dgamma E[d_i | gamma] = A_i' Cov(beta_i, d_i | gamma)} for the
+#' exponentially tilted conditionals and \code{H_hat^{-1}} approximates the
+#' marginal covariance of gamma.
+#' @param mc Result of \code{.rGLMM_mc_certificate} with \code{want_V} and
+#'   \code{want_gap}, drawn at the main-stage start.
+#' @param ridge Result of \code{.rGLMM_ridge_sweep_bound}.
+#' @param rwt Ridge weight used by the main stage.
+#' @param n Main-stage draw count.
+#' @param margin Relative margin on the draw count for \code{ESS = n}.
+#' @return List with \code{rwt}, \code{n}, \code{sigma2}, \code{sigma},
+#'   \code{V_within}, \code{V_between}, \code{ess_frac}, \code{ess},
+#'   \code{tv}, \code{n_for_ess} (draws for an ESS of \code{n}) and
+#'   \code{M_gap}; \code{NULL} without the batch moments.
+#' @noRd
+.rGLMM_ess_forecast <- function(mc, ridge, rwt, n, margin = 0.05) {
+  if (is.null(mc) || is.null(mc$gap) || is.null(mc$V)) {
+    return(NULL)
+  }
+  b <- mc$gap$b
+  H_inv <- .rGLMM_mc_marginal_hessian(mc$V, ridge)$H_inv
+  V_within <- mc$gap$V_within
+  V_between <- max(as.numeric(crossprod(b, H_inv %*% b)), 0)
+  sigma2 <- V_within + V_between
+  ess_frac <- exp(-rwt^2 * sigma2)
+  list(
+    rwt       = rwt,
+    n         = n,
+    sigma2    = sigma2,
+    sigma     = sqrt(sigma2),
+    V_within  = V_within,
+    V_between = V_between,
+    ess_frac  = ess_frac,
+    ess       = n * ess_frac,
+    tv        = rwt * sqrt(sigma2) / sqrt(2 * pi),
+    n_for_ess = as.integer(ceiling(n * exp(rwt^2 * sigma2) * (1 + margin))),
+    M_gap     = mc$gap$M_gap
+  )
+}
+
+#' One-line report of \code{.rGLMM_ess_forecast}
+#' @param fc Result of \code{.rGLMM_ess_forecast}.
+#' @return Character string.
+#' @noRd
+.rGLMM_ess_forecast_message <- function(fc) {
+  share <- if (fc$sigma2 > 0) 100 * fc$V_between / fc$sigma2 else 0
+  sprintf(paste0(
+    "[plan] ridge ESS forecast at rwt = %.3g (%s): ESS/n ~ %.2f ",
+    "(ESS ~ %.0f of %d), TV ~ %.3g; n ~ %d for ESS %d ",
+    "(sigma %.3g; between-gamma share %.0f%%)"),
+    fc$rwt, fc$start, fc$ess_frac, fc$ess, fc$n, fc$tv, fc$n_for_ess, fc$n,
+    fc$sigma, share)
 }
 
 #' Main-stage start that the sweep count was certified for
