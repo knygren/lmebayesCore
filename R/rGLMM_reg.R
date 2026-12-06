@@ -1246,6 +1246,8 @@ NULL
 #' @param tv_tol_assemble \code{tv_tol} recorded by the assembler, or
 #'   \code{NULL}.
 #' @param forecast Pre-run ESS forecast for the ridge report, or \code{NULL}.
+#' @param report_ridge Report (and warn on) the ridge distance of these
+#'   draws; \code{FALSE} when the caller reports the pooled draws instead.
 #' @return The assembled \code{rGLMM_reg} result.
 #' @noRd
 .rGLMM_sample_main <- function(inp, design, sweep_fn_use, fixef_mode, b_start,
@@ -1254,7 +1256,7 @@ NULL
                                convergence_info, icm_info, collect_block1,
                                progbar_use, result_class, draw_engine, cl,
                                pilot = NULL, tv_tol_assemble = NULL,
-                               forecast = NULL) {
+                               forecast = NULL, report_ridge = TRUE) {
   n            <- inp$n
   re_names     <- inp$re_names
   group_levels <- inp$group_levels
@@ -1288,8 +1290,10 @@ NULL
   ridge_weights <- NULL
   if (!is.null(main_raw$ridge_h)) {
     ridge_weights <- .rGLMM_ridge_distance(main_raw$ridge_h, rwt)
-    .rGLMM_report_ridge_distance(ridge_weights, rwt, show = progbar_use,
-                                 forecast = forecast)
+    if (isTRUE(report_ridge)) {
+      .rGLMM_report_ridge_distance(ridge_weights, rwt, show = progbar_use,
+                                   forecast = forecast)
+    }
   }
 
   main_res <- .rGLMM_format_v6_out(
@@ -1467,7 +1471,8 @@ NULL
     draw_engine        = draw_engine,
     cl                 = cl,
     pilot              = plan$pilot,
-    forecast           = forecast
+    forecast           = forecast,
+    report_ridge       = !isFALSE(plan$report_ridge)
   )
 }
 

@@ -70,7 +70,8 @@ rglmerb_topup <- function(fit, n = NULL, target_ess = NULL, prob = 0.95,
 .lmebayes_rglmerb_topup_run <- function(fit, n, design, cl, progbar = TRUE,
                                         offset = NULL, weights = 1,
                                         offset_missing = TRUE,
-                                        weights_missing = TRUE) {
+                                        weights_missing = TRUE,
+                                        report_ridge = TRUE) {
   out <- .lmebayes_run_glmm_topup(
     fit, n,
     design          = design,
@@ -78,7 +79,8 @@ rglmerb_topup <- function(fit, n = NULL, target_ess = NULL, prob = 0.95,
     offset          = offset,
     weights         = weights,
     offset_missing  = offset_missing,
-    weights_missing = weights_missing
+    weights_missing = weights_missing,
+    report_ridge    = report_ridge
   )
   out <- .lmebayes_add_popef_summaries(out)
   out$call        <- cl
@@ -89,6 +91,66 @@ rglmerb_topup <- function(fit, n = NULL, target_ess = NULL, prob = 0.95,
   out$family      <- fit$family
   class(out) <- c("rglmerb", "list")
   out
+}
+
+#' Automatic top-up at the end of rglmerb()
+#'
+#' With \code{topup} and \code{newton} on and ridge importance weights from a
+#' \code{dNormal} fit, draws the smallest top-up for which the pooled ESS
+#' reaches \code{n} with probability 0.95 and pools it with \code{out}.
+#' Returns \code{out} unchanged otherwise, or when the main run already
+#' reaches \code{n} or the weights cannot size a top-up.
+#' @return The \code{rglmerb} fit, pooled when a top-up ran.
+#' @noRd
+.lmebayes_rglmerb_auto_topup <- function(out, n, design, cl, mc_args, topup,
+                                         verbose = TRUE, progbar = FALSE,
+                                         offset = NULL, weights = 1,
+                                         offset_missing = TRUE,
+                                         weights_missing = TRUE) {
+  if (!isTRUE(topup) || !isTRUE(mc_args$newton) ||
+      is.null(out$ridge_weights) || isTRUE(out$prior$any_non_normal)) {
+    return(out)
+  }
+  prob <- 0.95
+  talk <- isTRUE(verbose) || isTRUE(progbar)
+  ess_main <- out$ridge_weights$ess
+  n2 <- tryCatch(
+    .lmebayes_topup_n(out, NULL, n, prob),
+    error = function(e) {
+      if (talk) message("[topup] skipped: ", conditionMessage(e))
+      0L
+    }
+  )
+  if (n2 == 0L) {
+    return(out)
+  }
+  if (talk) {
+    message(sprintf(paste0("[topup] main run ESS %.1f of %d; adding %d ",
+                           "draws for P(ESS >= %d) >= %.0f%%"),
+                    ess_main, n, n2, n, 100 * prob))
+  }
+  top <- .lmebayes_rglmerb_topup_run(
+    out, n2,
+    design          = design,
+    cl              = cl,
+    progbar         = progbar,
+    offset          = offset,
+    weights         = weights,
+    offset_missing  = offset_missing,
+    weights_missing = weights_missing,
+    report_ridge    = FALSE
+  )
+  pooled <- .lmebayes_combine_draws(list(out, top))
+  pooled$n <- as.integer(nrow(as.matrix(pooled$popef[[1L]])))
+  pooled$call <- cl
+  rec <- list(n_main = as.integer(n), n_topup = as.integer(n2),
+              target_ess = n, prob = prob, ess_main = ess_main,
+              ess_pooled = pooled$ridge_weights$ess)
+  pooled$convergence_info$topup <- rec
+  pooled$convergence$topup <- rec
+  .rGLMM_report_ridge_distance(pooled$ridge_weights, pooled$rwt, show = talk)
+  class(pooled) <- class(out)
+  pooled
 }
 
 #' Run the main stage of a GLMM top-up from the plan of a fit
@@ -105,8 +167,10 @@ rglmerb_topup <- function(fit, n = NULL, target_ess = NULL, prob = 0.95,
 .lmebayes_run_glmm_topup <- function(fit, n, design, progbar = TRUE,
                                      offset = NULL, weights = 1,
                                      offset_missing = TRUE,
-                                     weights_missing = TRUE) {
+                                     weights_missing = TRUE,
+                                     report_ridge = TRUE) {
   plan <- .rGLMM_plan_from_fit(fit)
+  plan$report_ridge <- report_ridge
   cv <- plan$convergence_info
   first <- function(...) Find(Negate(is.null), list(...))
   mc_args <- .lmebayes_validate_mc_args(

@@ -149,13 +149,21 @@
 #'   and when \code{simulate = FALSE}.
 #' @param gradient,newton,mc_alpha,mc_target_pct Monte Carlo certificate
 #'   for the non-Gaussian main-stage sweep count; see
-#'   \code{\link{rGLMM_reg}}. With the defaults (\code{gradient = FALSE},
-#'   \code{newton = FALSE}) the count is the certified a priori bound.
-#'   \code{gradient = TRUE} runs the possibly shorter count certified as
-#'   \code{TV <= tv_tol} with confidence \code{1 - mc_alpha};
-#'   \code{newton = TRUE} implies it and first takes one Newton step from
-#'   the joint posterior mode. Ignored for \code{gaussian()}, for ING
+#'   \code{\link{rGLMM_reg}}. \code{gradient = TRUE} runs the possibly
+#'   shorter count certified as \code{TV <= tv_tol} with confidence
+#'   \code{1 - mc_alpha}; \code{newton = TRUE} (the default) implies it and
+#'   first takes one Newton step from the joint posterior mode. With
+#'   \code{gradient = FALSE} and \code{newton = FALSE} the count is the
+#'   certified a priori bound. Ignored for \code{gaussian()}, for ING
 #'   population components and when \code{simulate = FALSE}.
+#' @param topup Logical (default \code{TRUE}). With \code{newton = TRUE},
+#'   a non-Gaussian family and \code{dNormal} population priors, the main
+#'   run is followed by the smallest further run, from the same certified
+#'   start and sweep count, for which the ESS of the ridge importance
+#'   weights of all draws reaches \code{n} with probability 0.95 (see
+#'   \code{\link{rglmerb_topup}}), and the two are pooled as by
+#'   \code{\link{rglmerb_combine}}. Skipped when the main run already
+#'   reaches that ESS. \code{FALSE} returns the \code{n} main-run draws.
 #' @param mode_gap_max Pilot inner-sweep calibration (non-Gaussian and
 #'   Gaussian+ING only). Ignored when \code{simulate = FALSE}.
 #' @param collect_block1 Collect \code{groupef} draws from main chains
@@ -217,7 +225,14 @@
 #'     \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 #'       \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 #'       used (\code{gradient} is \code{TRUE} when \code{newton} is;
-#'       \code{mc_target_pct} is \code{NULL} for a fixed number of draws).}
+#'       \code{mc_target_pct} is \code{NULL} for a fixed number of draws).
+#'       With the default certificate arguments, estimated-variance (ING)
+#'       population components report \code{gradient = newton = FALSE}.}
+#'     \item{Top-up}{When a top-up ran (see \code{topup}), every draw
+#'       component, \code{popef.means} and \code{ridge_weights} hold the
+#'       pooled draws, and \code{convergence$topup} records
+#'       \code{n_main}, \code{n_topup}, \code{target_ess}, \code{prob},
+#'       \code{ess_main} and \code{ess_pooled}.}
 #'     \item{\code{pilot}}{Present when a pilot stage ran, holding its size
 #'       \code{n}, the \code{chisq} calibration constant, and its
 #'       \code{draws}. Diagnostic only --- these are not posterior draws.}
@@ -260,17 +275,22 @@ rglmerb <- function(
     simulate            = TRUE,
     rwt                 = 0.01,
     rwt_lambda_max      = NULL,
-    gradient            = FALSE,
-    newton              = FALSE,
+    gradient            = TRUE,
+    newton              = TRUE,
     mc_alpha            = 0.05,
-    mc_target_pct       = 0.01
+    mc_target_pct       = 0.01,
+    topup               = TRUE
 ) {
   cl <- match.call()
   rwt <- .lmebayes_validate_rwt(rwt)
   mc_args <- .lmebayes_validate_mc_args(gradient, newton, mc_alpha,
                                         mc_target_pct)
+  mc_explicit <- !missing(gradient) || !missing(newton)
+  if (!is.logical(topup) || length(topup) != 1L || is.na(topup)) {
+    stop("'topup' must be TRUE or FALSE.", call. = FALSE)
+  }
   mc_ignored <- function(why) {
-    if (mc_args$gradient && isTRUE(verbose)) {
+    if (mc_args$gradient && mc_explicit && isTRUE(verbose)) {
       message("[plan] 'gradient' / 'newton' ignored: ", why, ".")
     }
   }
@@ -403,6 +423,11 @@ rglmerb <- function(
   ## Non-Gaussian: rebuild block1 with NULL dispersion (prepare used gaussian rule).
   block1_prior <- .lmebayes_block1_prior_list(prior, group.dispersion = NULL)
 
+  if (!mc_explicit && isTRUE(prior$any_non_normal)) {
+    mc_args <- .lmebayes_validate_mc_args(FALSE, FALSE, mc_alpha,
+                                          mc_target_pct)
+  }
+
   out <- .lmebayes_run_glmm_engine(
     n              = n,
     design         = design,
@@ -462,5 +487,17 @@ rglmerb <- function(
   out$family      <- family
 
   class(out) <- c("rglmerb", "list")
-  out
+  .lmebayes_rglmerb_auto_topup(
+    out, n,
+    design          = design,
+    cl              = cl,
+    mc_args         = mc_args,
+    topup           = topup,
+    verbose         = verbose,
+    progbar         = progbar,
+    offset          = offset,
+    weights         = weights,
+    offset_missing  = missing(offset),
+    weights_missing = missing(weights)
+  )
 }

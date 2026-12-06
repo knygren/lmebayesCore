@@ -34,7 +34,9 @@ if (requireNamespace("bayesrules", quietly = TRUE)) {
   pt$popef.mode
 
   ## Draws.  Non-Gaussian families always run a pilot stage before the main
-  ## chains, and dispprior_list must stay NULL for binomial().
+  ## chains, and dispprior_list must stay NULL for binomial().  The Monte
+  ## Carlo certificate (and with it the automatic top-up) is turned off to
+  ## keep the example quick.
   set.seed(1)
   fit <- rglmerb(
     n            = 10L,
@@ -42,7 +44,9 @@ if (requireNamespace("bayesrules", quietly = TRUE)) {
     pfamily_list = pfamily_list(ps),
     family       = binomial(),
     verbose      = FALSE,
-    progbar      = FALSE
+    progbar      = FALSE,
+    gradient     = FALSE,
+    newton       = FALSE
   )
 
   print_groupef(fit, draws = 1:3, groups = 1:3)

@@ -22,10 +22,11 @@ rglmerb(
   simulate = TRUE,
   rwt = 0.01,
   rwt_lambda_max = NULL,
-  gradient = FALSE,
-  newton = FALSE,
+  gradient = TRUE,
+  newton = TRUE,
   mc_alpha = 0.05,
-  mc_target_pct = 0.01
+  mc_target_pct = 0.01,
+  topup = TRUE
 )
 }
 \arguments{
@@ -110,13 +111,22 @@ and when \code{simulate = FALSE}.}
 
 \item{gradient, newton, mc_alpha, mc_target_pct}{Monte Carlo certificate
 for the non-Gaussian main-stage sweep count; see
-\code{\link{rGLMM_reg}}. With the defaults (\code{gradient = FALSE},
-\code{newton = FALSE}) the count is the certified a priori bound.
-\code{gradient = TRUE} runs the possibly shorter count certified as
-\code{TV <= tv_tol} with confidence \code{1 - mc_alpha};
-\code{newton = TRUE} implies it and first takes one Newton step from
-the joint posterior mode. Ignored for \code{gaussian()}, for ING
+\code{\link{rGLMM_reg}}. \code{gradient = TRUE} runs the possibly
+shorter count certified as \code{TV <= tv_tol} with confidence
+\code{1 - mc_alpha}; \code{newton = TRUE} (the default) implies it and
+first takes one Newton step from the joint posterior mode. With
+\code{gradient = FALSE} and \code{newton = FALSE} the count is the
+certified a priori bound. Ignored for \code{gaussian()}, for ING
 population components and when \code{simulate = FALSE}.}
+
+\item{topup}{Logical (default \code{TRUE}). With \code{newton = TRUE},
+a non-Gaussian family and \code{dNormal} population priors, the main
+run is followed by the smallest further run, from the same certified
+start and sweep count, for which the ESS of the ridge importance
+weights of all draws reaches \code{n} with probability 0.95 (see
+\code{\link{rglmerb_topup}}), and the two are pooled as by
+\code{\link{rglmerb_combine}}. Skipped when the main run already
+reaches that ESS. \code{FALSE} returns the \code{n} main-run draws.}
 }
 \value{
 An object of class \code{c("rglmerb", "list")}, with the same
@@ -166,7 +176,14 @@ population components and when \code{simulate = FALSE}.}
 \item{\code{gradient}, \code{newton}, \code{mc_alpha},
 \code{mc_target_pct}}{The Monte Carlo certificate arguments as
 used (\code{gradient} is \code{TRUE} when \code{newton} is;
-\code{mc_target_pct} is \code{NULL} for a fixed number of draws).}
+\code{mc_target_pct} is \code{NULL} for a fixed number of draws).
+With the default certificate arguments, estimated-variance (ING)
+population components report \code{gradient = newton = FALSE}.}
+\item{Top-up}{When a top-up ran (see \code{topup}), every draw
+component, \code{popef.means} and \code{ridge_weights} hold the
+pooled draws, and \code{convergence$topup} records
+\code{n_main}, \code{n_topup}, \code{target_ess}, \code{prob},
+\code{ess_main} and \code{ess_pooled}.}
 \item{\code{pilot}}{Present when a pilot stage ran, holding its size
 \code{n}, the \code{chisq} calibration constant, and its
 \code{draws}. Diagnostic only --- these are not posterior draws.}
@@ -317,7 +334,9 @@ if (requireNamespace("bayesrules", quietly = TRUE)) {
   pt$popef.mode
 
   ## Draws.  Non-Gaussian families always run a pilot stage before the main
-  ## chains, and dispprior_list must stay NULL for binomial().
+  ## chains, and dispprior_list must stay NULL for binomial().  The Monte
+  ## Carlo certificate (and with it the automatic top-up) is turned off to
+  ## keep the example quick.
   set.seed(1)
   fit <- rglmerb(
     n            = 10L,
@@ -325,7 +344,9 @@ if (requireNamespace("bayesrules", quietly = TRUE)) {
     pfamily_list = pfamily_list(ps),
     family       = binomial(),
     verbose      = FALSE,
-    progbar      = FALSE
+    progbar      = FALSE,
+    gradient     = FALSE,
+    newton       = FALSE
   )
 
   print_groupef(fit, draws = 1:3, groups = 1:3)
