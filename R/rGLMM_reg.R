@@ -84,7 +84,11 @@
 #'   random-effect prior precision (formerly a separate \code{P}/\code{Sigma}
 #'   field) is always derived internally from \code{pfamily_list};
 #'   \code{dispprior_list} must not contain \code{P} or \code{Sigma}.
-#' @param icm_tol,icm_maxit ICM convergence controls for the internal population start.
+#' @param icm_tol,icm_maxit ICM convergence controls for the internal
+#'   population start. The ICM stops when the largest change in the
+#'   population effects, measured in posterior standard deviations, falls
+#'   below \code{icm_tol} (default \code{1e-6}), and warns when that has not
+#'   happened after \code{icm_maxit} iterations.
 #' @param offset,weights Observation offset and prior weights (glmbayes-style
 #'   formals: \code{offset = NULL}, \code{weights = 1}). Normalized to length
 #'   \code{length(y)} and echoed on the return as \code{offset}/
@@ -599,7 +603,13 @@ NULL
   }
   cap_msg <- .rGLMM_rwt_cap_message(rate$rwt_cap)
   if (!is.null(cap_msg)) message(cap_msg)
-  shrink_txt <- .two_block_shrinkage_text(rate$component_shrinkage)
+  shrink_used <- rate$component_shrinkage_ridge
+  shrink_rwt <- rwt
+  if (is.null(shrink_used)) {
+    shrink_used <- rate$component_shrinkage
+    shrink_rwt <- 1
+  }
+  shrink_txt <- .two_block_shrinkage_text(shrink_used)
   share_tbl <- .rGLMM_rwt_share_table(rate$rwt_grid, tv_tol)
   if (!is.null(share_tbl)) message(share_tbl)
 
@@ -674,6 +684,13 @@ NULL
         want_gap       = want_V
       )
     }
+    if (progbar_use) {
+      message(sprintf(paste0(
+        "[plan] initializing the %s: Monte Carlo sweep certificate with ",
+        "%s draws per group (no progress bar for this step)"),
+        if (mc_set$newton) "gradient and Newton steps" else "gradient step",
+        format(mc_M, big.mark = ",")))
+    }
     ridge$mc <- mc_batch(fixef_mode, want_V = TRUE)
     if (!is.null(ridge$mc)) {
       ridge$mc$target_pct <- mc_set$target_pct
@@ -692,6 +709,11 @@ NULL
         nt <- .rGLMM_mc_newton_step(ridge$mc, ridge, fixef_mode,
                                     shrink = mc_set$newton_shrink)
         if (nt$step) {
+          if (progbar_use) {
+            message(sprintf(paste0(
+              "[plan] Newton step: certifying the new point with a fresh ",
+              "batch (first batch took %.1f s)"), ridge$mc$secs))
+          }
           nt$mc <- mc_batch(nt$fixef, want_V = TRUE)
           nt$noise <- sqrt(max(sum(diag(solve(ridge$P0, nt$mc$V))), 0) /
                              mc_M)
@@ -732,7 +754,7 @@ NULL
       )
       if (!is.null(ridge$ess_forecast)) {
         ridge$ess_forecast$start <- if (at_newton) "Newton point" else "ICM point"
-        if (progbar_use) {
+        if (progbar_use && .rGLMM_plan_detail()) {
           message(.rGLMM_ess_forecast_message(ridge$ess_forecast))
         }
       }
@@ -813,7 +835,8 @@ NULL
     )
   }
 
-  if (isTRUE(verbose) && !is.null(tv_tol)) {
+  plan_detail <- .rGLMM_plan_detail()
+  if (isTRUE(verbose) && plan_detail && !is.null(tv_tol)) {
     cat(sprintf(
       paste0(
         "--- %s: convergence calibration [%s]:\n",
@@ -896,7 +919,10 @@ NULL
         "--- %s: timing run [%d chains x %d sweeps at the mode; draws not reused] ---\n\n",
         engine_label, n_pilot, m_convergence_pilot
       ))
-    } else if (run_pilot) {
+    }
+  }
+  if (isTRUE(verbose) && !is.null(tv_tol)) {
+    if (run_pilot && !timing_only) {
       .two_block_print_pilot_plan(
         pilot_plan          = pilot_plan,
         n                   = n,
@@ -945,7 +971,8 @@ NULL
   if (isTRUE(progbar_use)) {
     m_main_plan <- if (ridge_m_ok) as.integer(ridge$m_convergence) else m_convergence
     rate_txt <- if (ridge_m_ok) {
-      sprintf("ridge rate %.4f at rwt = %g", ridge$lambda_star, ridge$rwt)
+      sprintf("ridge rate %.4f at rwt = %s", ridge$lambda_star,
+              .rGLMM_rwt_label(ridge$rwt))
     } else {
       sprintf("rate %.4f", rate$lambda_star)
     }
@@ -957,9 +984,23 @@ NULL
     } else {
       ""
     }
+    if (ridge_m_ok && !is.null(ridge$mc) && !plan_detail) {
+      cert_txt <- if (isTRUE(ridge$mc_used)) {
+        sprintf(paste0("TV <= %g with confidence %g, start at the %s; ",
+                       "a priori bound %d"),
+                tv_tol, 1 - ridge$mc$alpha, ridge$start_label,
+                as.integer(ridge$m_cor48))
+      } else {
+        sprintf(paste0("a priori bound for TV <= %g; Monte Carlo estimate ",
+                       "%d at the %s not used"),
+                tv_tol, as.integer(ridge$mc_choice$m), ridge$mc_choice$label)
+      }
+      message(sprintf("[plan] sweeps per chain: %d (%s)",
+                      as.integer(ridge$m_convergence), cert_txt))
+    }
     message(sprintf("[plan] %smain %d chains x %d sweeps%s; %s",
                     pilot_txt, n, m_main_plan, may_rise, rate_txt))
-    if (ridge_m_ok && !is.null(ridge$mc)) {
+    if (ridge_m_ok && !is.null(ridge$mc) && plan_detail) {
       mc <- ridge$mc
       rho_r <- ridge$lambda_star
       D_adm <- sqrt(ridge$q / (1 - rho_r))
@@ -1019,7 +1060,7 @@ NULL
 
   if (run_pilot) {
     pilot_t0 <- proc.time()[["elapsed"]]
-    if (isTRUE(verbose)) {
+    if (isTRUE(verbose) && (plan_detail || !timing_only)) {
       cat(sprintf(
         "--- %s [sweep-outer]: pilot stage (%d chains; m_convergence_pilot = %d) ---\n\n",
         engine_label, n_pilot, m_convergence_pilot
@@ -1118,7 +1159,8 @@ NULL
         .rGLMM_format_secs(est_main_secs)
       ))
     }
-    .rGLMM_confirm_long_run(est_main_secs, likely_cause = shrink_txt)
+    .rGLMM_confirm_long_run(est_main_secs, likely_cause = shrink_txt,
+                            cause_rwt = shrink_rwt)
     if (isTRUE(progbar_use) && is.finite(est_main_secs)) {
       t_start <- Sys.time()
       t_end <- t_start + est_main_secs
@@ -1142,7 +1184,7 @@ NULL
         rate_calibration   = rate_calibration,
         m_convergence_used = m_convergence_used
       )
-    } else if (isTRUE(verbose)) {
+    } else if (isTRUE(verbose) && (plan_detail || !timing_only)) {
       cat(sprintf(
         "--- %s [sweep-outer]: pilot complete; main stage (%d chains; m_convergence = %d) ---\n\n",
         engine_label, n, m_convergence_used
@@ -1248,6 +1290,7 @@ NULL
 #' @param forecast Pre-run ESS forecast for the ridge report, or \code{NULL}.
 #' @param report_ridge Report (and warn on) the ridge distance of these
 #'   draws; \code{FALSE} when the caller reports the pooled draws instead.
+#' @param stage_label Progress-bar and sweep-history label.
 #' @return The assembled \code{rGLMM_reg} result.
 #' @noRd
 .rGLMM_sample_main <- function(inp, design, sweep_fn_use, fixef_mode, b_start,
@@ -1256,7 +1299,8 @@ NULL
                                convergence_info, icm_info, collect_block1,
                                progbar_use, result_class, draw_engine, cl,
                                pilot = NULL, tv_tol_assemble = NULL,
-                               forecast = NULL, report_ridge = TRUE) {
+                               forecast = NULL, report_ridge = TRUE,
+                               stage_label = "main") {
   n            <- inp$n
   re_names     <- inp$re_names
   group_levels <- inp$group_levels
@@ -1276,7 +1320,7 @@ NULL
     group_levels   = group_levels,
     collect_block1 = collect_block1,
     progbar        = progbar_use,
-    stage_label    = "main",
+    stage_label    = stage_label,
     fixef_mode     = fixef_mode,
     b_mode         = b_start,
     b_start        = b_start,
@@ -1436,8 +1480,8 @@ NULL
   est <- if (is.null(per)) NA_real_ else per * n * m
   if (isTRUE(progbar_use)) {
     message(sprintf(
-      "[plan] top-up: %d chains x %d sweeps from the %s at rwt = %g%s",
-      n, m, ridge$start_label, plan$rwt,
+      "[plan] top-up: %d chains x %d sweeps from the %s at rwt = %s%s",
+      n, m, ridge$start_label, .rGLMM_rwt_label(plan$rwt),
       if (is.finite(est)) sprintf(", estimated %s", .rGLMM_format_secs(est))
       else ""
     ))
@@ -1472,7 +1516,8 @@ NULL
     cl                 = cl,
     pilot              = plan$pilot,
     forecast           = forecast,
-    report_ridge       = !isFALSE(plan$report_ridge)
+    report_ridge       = !isFALSE(plan$report_ridge),
+    stage_label        = "topup"
   )
 }
 
@@ -2178,6 +2223,19 @@ NULL
   as.integer(min(as.integer(m), as.integer(cap)))
 }
 
+#' Whether to print the full sweep-count derivation during a run
+#'
+#' Set \code{options(lmebayesCore.plan_detail = TRUE)} to print the
+#' convergence calibration, ridge bound and timing-run blocks and the full
+#' \code{[plan] sweep counts} line; otherwise one summary line is printed.
+#' The same option prints the population-effects, group-level mode and
+#' main-stage starting-value tables at the end of \code{rglmerb()}.
+#' @return Logical scalar.
+#' @noRd
+.rGLMM_plan_detail <- function() {
+  isTRUE(getOption("lmebayesCore.plan_detail", FALSE))
+}
+
 #' Format elapsed seconds as "12.3 s", "4.5 min" or "1.2 h"
 #' @noRd
 .rGLMM_format_secs <- function(secs) {
@@ -2194,9 +2252,11 @@ NULL
 #' otherwise. Declining stops with an error.
 #' @param likely_cause Optional text from \code{.two_block_shrinkage_text()},
 #'   shown with the estimate and in the stop message.
+#' @param cause_rwt Ridge weight at which \code{likely_cause} prior shares
+#'   were computed.
 #' @noRd
 .rGLMM_confirm_long_run <- function(est_secs, threshold_secs = 300,
-                                    likely_cause = NULL) {
+                                    likely_cause = NULL, cause_rwt = NULL) {
   if (!is.finite(est_secs) || est_secs <= threshold_secs) {
     return(invisible(TRUE))
   }
@@ -2205,8 +2265,13 @@ NULL
                   .rGLMM_format_secs(est_secs)))
   remedy <- "A larger rwt reduces the number of sweeps."
   if (!is.null(likely_cause)) {
-    message("Likely cause: weakly identified group-level effects: ",
-            likely_cause)
+    at_txt <- if (is.null(cause_rwt)) {
+      ""
+    } else {
+      sprintf(" (prior share at rwt = %s)", .rGLMM_rwt_label(cause_rwt))
+    }
+    message("Likely cause: weakly identified group-level effects", at_txt,
+            ": ", likely_cause)
     remedy <- paste0(
       "A larger rwt, or dropping or simplifying the flagged random ",
       "effects (", likely_cause, "), reduces the number of sweeps."
@@ -2286,7 +2351,7 @@ NULL
       "[ridge] distance to the rwt = 0 posterior: TV ~ %.3g (ESS %.0f of %d%s)%s",
       rd$tv, rd$ess, rd$n, k_txt, note
     ))
-    if (!is.null(forecast)) {
+    if (!is.null(forecast) && .rGLMM_plan_detail()) {
       message(sprintf(
         "[ridge] pre-run forecast was TV ~ %.3g, ESS ~ %.0f of %d",
         forecast$tv, forecast$ess_frac * rd$n, rd$n
@@ -2295,10 +2360,10 @@ NULL
   }
   if (!is.na(k) && k >= 0.7) {
     warning(sprintf(paste0(
-      "Pareto k = %.2f for the ridge importance weights at rwt = %g: the ",
+      "Pareto k = %.2f for the ridge importance weights at rwt = %s: the ",
       "estimated distance to the rwt = 0 posterior (TV ~ %.3g) is unreliable ",
       "and the true distance may be substantially larger. Rerun with a ",
-      "smaller rwt."), k, rwt, rd$tv), call. = FALSE)
+      "smaller rwt."), k, .rGLMM_rwt_label(rwt), rd$tv), call. = FALSE)
   }
   invisible(NULL)
 }
@@ -2865,10 +2930,10 @@ NULL
 .rGLMM_ess_forecast_message <- function(fc) {
   share <- if (fc$sigma2 > 0) 100 * fc$V_between / fc$sigma2 else 0
   sprintf(paste0(
-    "[plan] ridge ESS forecast at rwt = %.3g (%s): ESS/n ~ %.2f ",
+    "[plan] ridge ESS forecast at rwt = %s (%s): ESS/n ~ %.2f ",
     "(ESS ~ %.0f of %d), TV ~ %.3g; n ~ %d for ESS %d ",
     "(sigma %.3g; between-gamma share %.0f%%)"),
-    fc$rwt, fc$start, fc$ess_frac, fc$ess, fc$n, fc$tv, fc$n_for_ess, fc$n,
+    .rGLMM_rwt_label(fc$rwt), fc$start, fc$ess_frac, fc$ess, fc$n, fc$tv, fc$n_for_ess, fc$n,
     fc$sigma, share)
 }
 
@@ -2936,7 +3001,7 @@ rGLMM_reg_known_vcov <- function(
     W,
     pfamily_list,
     dispprior_list,
-    icm_tol             = 1e-10,
+    icm_tol             = 1e-6,
     icm_maxit           = 200L,
     offset              = NULL,
     weights             = 1,
@@ -3014,7 +3079,7 @@ rGLMM_reg_estimated_vcov <- function(
     W,
     pfamily_list,
     dispprior_list,
-    icm_tol             = 1e-10,
+    icm_tol             = 1e-6,
     icm_maxit           = 200L,
     offset              = NULL,
     weights             = 1,
@@ -3091,7 +3156,7 @@ rGLMM_reg <- function(
     W,
     pfamily_list,
     dispprior_list,
-    icm_tol             = 1e-10,
+    icm_tol             = 1e-6,
     icm_maxit           = 200L,
     offset              = NULL,
     weights             = 1,

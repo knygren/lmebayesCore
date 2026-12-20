@@ -23,7 +23,7 @@ rGLMM_reg_known_vcov(
   W,
   pfamily_list,
   dispprior_list,
-  icm_tol = 1e-10,
+  icm_tol = 1e-06,
   icm_maxit = 200L,
   offset = NULL,
   weights = 1,
@@ -56,7 +56,7 @@ rGLMM_reg_estimated_vcov(
   W,
   pfamily_list,
   dispprior_list,
-  icm_tol = 1e-10,
+  icm_tol = 1e-06,
   icm_maxit = 200L,
   offset = NULL,
   weights = 1,
@@ -89,7 +89,7 @@ rGLMM_reg(
   W,
   pfamily_list,
   dispprior_list,
-  icm_tol = 1e-10,
+  icm_tol = 1e-06,
   icm_maxit = 200L,
   offset = NULL,
   weights = 1,
@@ -168,7 +168,11 @@ random-effect prior precision (formerly a separate \code{P}/\code{Sigma}
 field) is always derived internally from \code{pfamily_list};
 \code{dispprior_list} must not contain \code{P} or \code{Sigma}.}
 
-\item{icm_tol, icm_maxit}{ICM convergence controls for the internal population start.}
+\item{icm_tol, icm_maxit}{ICM convergence controls for the internal
+population start. The ICM stops when the largest change in the
+population effects, measured in posterior standard deviations, falls
+below \code{icm_tol} (default \code{1e-6}), and warns when that has not
+happened after \code{icm_maxit} iterations.}
 
 \item{offset, weights}{Observation offset and prior weights (glmbayes-style
 formals: \code{offset = NULL}, \code{weights = 1}). Normalized to length

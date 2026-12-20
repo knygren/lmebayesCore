@@ -702,7 +702,7 @@ two_block_rate_from_pfamily_list <- function(x,
   keep <- is.finite(shrink) & shrink >= cuts[["slow"]]
   if (!any(keep)) return(NULL)
   s <- sort(shrink[keep], decreasing = TRUE)
-  stars <- ifelse(s > cuts[["very_slow"]], "**", "*")
+  stars <- ifelse(s > 0.99, "***", ifelse(s > cuts[["very_slow"]], "**", "*"))
   paste(sprintf("%s %.3f %s", names(s), s, stars), collapse = ", ")
 }
 ## Likelihood precision at the random-effects posterior mode, for the rate

@@ -218,7 +218,7 @@ rglmerb_topup <- function(fit, n = NULL, target_ess = NULL, prob = 0.95,
   inp$plan    <- plan
   out <- .rGLMM_reg_run(
     inp              = inp,
-    icm_tol          = 1e-10,
+    icm_tol          = 1e-6,
     icm_maxit        = 200L,
     mode_gap_max     = args$mode_gap_max,
     verbose          = FALSE,

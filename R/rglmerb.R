@@ -375,6 +375,7 @@ rglmerb <- function(
       weights_missing = missing(weights)
     )
 
+    table_verbose <- isTRUE(verbose) && .rGLMM_plan_detail()
     icm_lbl <- .lmebayes_block2_icm_labels(prior, family)
     .lmebayes_print_icm_fixef_table(
       prior_list = prior$pop.prior_list,
@@ -385,7 +386,7 @@ rglmerb <- function(
       icm_label  = icm_lbl$icm_label,
       conv_label = icm_lbl$conv_label,
       header     = "--- rglmerb: population effects ---",
-      verbose    = verbose
+      verbose    = table_verbose
     )
 
     out <- .lmebayes_add_popef_summaries(out)
@@ -403,7 +404,7 @@ rglmerb <- function(
       .lmebayes_print_fixef_init(
         out$popef.init,
         re_names,
-        verbose,
+        table_verbose,
         header = "--- rglmerb: main-stage popef.init (pilot colMeans) ---"
       )
     }
@@ -452,6 +453,7 @@ rglmerb <- function(
   if (is.null(out$rwt_requested)) out$rwt_requested <- out$rwt
   out <- .lmebayes_attach_mc_args(out, mc_args)
 
+  table_verbose <- isTRUE(verbose) && .rGLMM_plan_detail()
   icm_lbl <- .lmebayes_block2_icm_labels(prior, family)
   .lmebayes_print_icm_fixef_table(
     prior_list = prior$pop.prior_list,
@@ -462,18 +464,18 @@ rglmerb <- function(
     icm_label  = icm_lbl$icm_label,
     conv_label = icm_lbl$conv_label,
     header     = "--- rglmerb: population effects ---",
-    verbose    = verbose
+    verbose    = table_verbose
   )
 
   .lmebayes_print_ranef_mode_reference(
-    out$groupef.mode, re_names, group_levels, verbose
+    out$groupef.mode, re_names, group_levels, table_verbose
   )
 
   if (!is.null(out$pilot$n) && out$pilot$n > 0L) {
     .lmebayes_print_fixef_init(
       out$popef.init,
       re_names,
-      verbose,
+      table_verbose,
       header = "--- rglmerb: main-stage popef.init (pilot colMeans) ---"
     )
   }
