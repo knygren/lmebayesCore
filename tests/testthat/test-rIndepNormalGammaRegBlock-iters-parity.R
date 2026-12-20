@@ -1,5 +1,8 @@
 ## k = 1 parity: BlockEnvelope iters vs rindepNormalGamma_reg accept/reject counts.
 ## Fixture from inst/examples/Ex_rindepNormalGamma_reg.R.
+## The reference call uses the envelope sampler. The default phi1d sampler
+## reports its own one-dimensional rejection counts, which are not the
+## multivariate envelope counts stored by the block path.
 
 test_that("BlockEnvelope iters_out matches rindepNormalGamma_reg draws per acceptance (k = 1)", {
   ctl <- c(4.17, 5.58, 5.18, 6.11, 4.50, 4.61, 5.17, 4.53, 5.33, 5.14)
@@ -24,6 +27,9 @@ test_that("BlockEnvelope iters_out matches rindepNormalGamma_reg draws per accep
 
   prior_list_block <- prior_list_old
   prior_list_block$dispersion <- NULL
+
+  old_opt <- options(glmbayesCore.ing_sampler = "envelope")
+  on.exit(options(old_opt), add = TRUE)
 
   set.seed(360)
   sim_old <- glmbayesCore::rindepNormalGamma_reg(

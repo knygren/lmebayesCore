@@ -356,6 +356,9 @@ test_that("two-block Dobson: three-way means/SDs/acceptance — legacy, joint, i
     re_names     = character(0)
   )
 
+  old_opt <- options(glmbayesCore.ing_sampler = "envelope")
+  on.exit(options(old_opt), add = TRUE)
+
   set.seed(2026)
   sim_legacy <- glmbayesCore::rindepNormalGamma_reg(
     n            = n_draws,
