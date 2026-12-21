@@ -273,6 +273,214 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
+// two_block_block2_one_chain_cpp_export
+Rcpp::List two_block_block2_one_chain_cpp_export(const Rcpp::NumericMatrix& b_i, const Rcpp::List& fixef_rows, const Rcpp::NumericVector& tau2_i, const Rcpp::NumericVector& iters_i, const Rcpp::List& x_hyper, const Rcpp::CharacterVector& group_levels, const Rcpp::List& pfamily_list, const Rcpp::CharacterVector& ptypes, const Rcpp::CharacterVector& re_names);
+RcppExport SEXP _lmebayesCore_two_block_block2_one_chain_cpp_export(SEXP b_iSEXP, SEXP fixef_rowsSEXP, SEXP tau2_iSEXP, SEXP iters_iSEXP, SEXP x_hyperSEXP, SEXP group_levelsSEXP, SEXP pfamily_listSEXP, SEXP ptypesSEXP, SEXP re_namesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type b_i(b_iSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type fixef_rows(fixef_rowsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type tau2_i(tau2_iSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type iters_i(iters_iSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type x_hyper(x_hyperSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type group_levels(group_levelsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type pfamily_list(pfamily_listSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type ptypes(ptypesSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type re_names(re_namesSEXP);
+    rcpp_result_gen = Rcpp::wrap(two_block_block2_one_chain_cpp_export(b_i, fixef_rows, tau2_i, iters_i, x_hyper, group_levels, pfamily_list, ptypes, re_names));
+    return rcpp_result_gen;
+END_RCPP
+}
+// BlockEnvelopeCentering_cpp_export
+Rcpp::List BlockEnvelopeCentering_cpp_export(const Rcpp::NumericVector& y, const Rcpp::NumericMatrix& x, SEXP block, SEXP prior_list, SEXP prior_lists, const Rcpp::NumericVector& offset, const Rcpp::NumericVector& wt, double shape, double rate, double max_disp_perc, Rcpp::Nullable<double> disp_lower, Rcpp::Nullable<double> disp_upper, int p_re, int n_rss_iter, bool verbose);
+RcppExport SEXP _lmebayesCore_BlockEnvelopeCentering_cpp_export(SEXP ySEXP, SEXP xSEXP, SEXP blockSEXP, SEXP prior_listSEXP, SEXP prior_listsSEXP, SEXP offsetSEXP, SEXP wtSEXP, SEXP shapeSEXP, SEXP rateSEXP, SEXP max_disp_percSEXP, SEXP disp_lowerSEXP, SEXP disp_upperSEXP, SEXP p_reSEXP, SEXP n_rss_iterSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type block(blockSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_list(prior_listSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_lists(prior_listsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
+    Rcpp::traits::input_parameter< double >::type rate(rateSEXP);
+    Rcpp::traits::input_parameter< double >::type max_disp_perc(max_disp_percSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_lower(disp_lowerSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_upper(disp_upperSEXP);
+    Rcpp::traits::input_parameter< int >::type p_re(p_reSEXP);
+    Rcpp::traits::input_parameter< int >::type n_rss_iter(n_rss_iterSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(BlockEnvelopeCentering_cpp_export(y, x, block, prior_list, prior_lists, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, p_re, n_rss_iter, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
+// BlockEnvelopeBuild_cpp_export
+Rcpp::List BlockEnvelopeBuild_cpp_export(const Rcpp::List& centering_out, const Rcpp::NumericVector& y, const Rcpp::NumericMatrix& x, SEXP block, SEXP prior_list, SEXP prior_lists, const Rcpp::NumericVector& offset, const Rcpp::NumericVector& wt, double max_disp_perc, Rcpp::Nullable<double> disp_lower, Rcpp::Nullable<double> disp_upper, int n, int Gridtype, int n_envopt, double RSS_ML, bool use_parallel, bool use_opencl, bool verbose);
+RcppExport SEXP _lmebayesCore_BlockEnvelopeBuild_cpp_export(SEXP centering_outSEXP, SEXP ySEXP, SEXP xSEXP, SEXP blockSEXP, SEXP prior_listSEXP, SEXP prior_listsSEXP, SEXP offsetSEXP, SEXP wtSEXP, SEXP max_disp_percSEXP, SEXP disp_lowerSEXP, SEXP disp_upperSEXP, SEXP nSEXP, SEXP GridtypeSEXP, SEXP n_envoptSEXP, SEXP RSS_MLSEXP, SEXP use_parallelSEXP, SEXP use_openclSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type centering_out(centering_outSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type block(blockSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_list(prior_listSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_lists(prior_listsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< double >::type max_disp_perc(max_disp_percSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_lower(disp_lowerSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_upper(disp_upperSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< int >::type Gridtype(GridtypeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_envopt(n_envoptSEXP);
+    Rcpp::traits::input_parameter< double >::type RSS_ML(RSS_MLSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_parallel(use_parallelSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_opencl(use_openclSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(BlockEnvelopeBuild_cpp_export(centering_out, y, x, block, prior_list, prior_lists, offset, wt, max_disp_perc, disp_lower, disp_upper, n, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
+// BlockEnvelopeDispersionBuild_cpp_export
+Rcpp::List BlockEnvelopeDispersionBuild_cpp_export(const Rcpp::List& build_out, const Rcpp::List& centering_out, const Rcpp::NumericVector& y, const Rcpp::NumericMatrix& x, SEXP block, const Rcpp::NumericVector& offset, const Rcpp::NumericVector& wt, double shape, double rate, double max_disp_perc, Rcpp::Nullable<double> disp_lower, Rcpp::Nullable<double> disp_upper, double RSS_ML, bool use_parallel, bool verbose);
+RcppExport SEXP _lmebayesCore_BlockEnvelopeDispersionBuild_cpp_export(SEXP build_outSEXP, SEXP centering_outSEXP, SEXP ySEXP, SEXP xSEXP, SEXP blockSEXP, SEXP offsetSEXP, SEXP wtSEXP, SEXP shapeSEXP, SEXP rateSEXP, SEXP max_disp_percSEXP, SEXP disp_lowerSEXP, SEXP disp_upperSEXP, SEXP RSS_MLSEXP, SEXP use_parallelSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type build_out(build_outSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type centering_out(centering_outSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type block(blockSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
+    Rcpp::traits::input_parameter< double >::type rate(rateSEXP);
+    Rcpp::traits::input_parameter< double >::type max_disp_perc(max_disp_percSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_lower(disp_lowerSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_upper(disp_upperSEXP);
+    Rcpp::traits::input_parameter< double >::type RSS_ML(RSS_MLSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_parallel(use_parallelSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(BlockEnvelopeDispersionBuild_cpp_export(build_out, centering_out, y, x, block, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, RSS_ML, use_parallel, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
+// BlockEnvelopeSim_cpp_export
+Rcpp::List BlockEnvelopeSim_cpp_export(const Rcpp::List& build_out, int n, bool progbar, bool verbose);
+RcppExport SEXP _lmebayesCore_BlockEnvelopeSim_cpp_export(SEXP build_outSEXP, SEXP nSEXP, SEXP progbarSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type build_out(build_outSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< bool >::type progbar(progbarSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(BlockEnvelopeSim_cpp_export(build_out, n, progbar, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rIndepNormalGammaRegBlock_cpp_export
+Rcpp::List rIndepNormalGammaRegBlock_cpp_export(int n, const Rcpp::NumericVector& y, const Rcpp::NumericMatrix& x, SEXP block, SEXP prior_list, SEXP prior_lists, const Rcpp::NumericVector& offset, const Rcpp::NumericVector& wt, int p_re, int n_rss_iter, int Gridtype, int n_envopt, double RSS_ML, bool use_parallel, bool use_opencl, bool progbar, bool verbose, const Rcpp::CharacterVector& group_levels, const Rcpp::CharacterVector& re_names);
+RcppExport SEXP _lmebayesCore_rIndepNormalGammaRegBlock_cpp_export(SEXP nSEXP, SEXP ySEXP, SEXP xSEXP, SEXP blockSEXP, SEXP prior_listSEXP, SEXP prior_listsSEXP, SEXP offsetSEXP, SEXP wtSEXP, SEXP p_reSEXP, SEXP n_rss_iterSEXP, SEXP GridtypeSEXP, SEXP n_envoptSEXP, SEXP RSS_MLSEXP, SEXP use_parallelSEXP, SEXP use_openclSEXP, SEXP progbarSEXP, SEXP verboseSEXP, SEXP group_levelsSEXP, SEXP re_namesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type block(blockSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_list(prior_listSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_lists(prior_listsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< int >::type p_re(p_reSEXP);
+    Rcpp::traits::input_parameter< int >::type n_rss_iter(n_rss_iterSEXP);
+    Rcpp::traits::input_parameter< int >::type Gridtype(GridtypeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_envopt(n_envoptSEXP);
+    Rcpp::traits::input_parameter< double >::type RSS_ML(RSS_MLSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_parallel(use_parallelSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_opencl(use_openclSEXP);
+    Rcpp::traits::input_parameter< bool >::type progbar(progbarSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type group_levels(group_levelsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type re_names(re_namesSEXP);
+    rcpp_result_gen = Rcpp::wrap(rIndepNormalGammaRegBlock_cpp_export(n, y, x, block, prior_list, prior_lists, offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, progbar, verbose, group_levels, re_names));
+    return rcpp_result_gen;
+END_RCPP
+}
+// BlockEnvelopeDispersionBuildInd_cpp_export
+Rcpp::List BlockEnvelopeDispersionBuildInd_cpp_export(const Rcpp::List& build_out, const Rcpp::List& centering_out, const Rcpp::NumericVector& y, const Rcpp::NumericMatrix& x, SEXP block, const Rcpp::NumericVector& offset, const Rcpp::NumericVector& wt, double shape, double rate, double max_disp_perc, Rcpp::Nullable<double> disp_lower, Rcpp::Nullable<double> disp_upper, double RSS_ML, bool use_parallel, bool verbose);
+RcppExport SEXP _lmebayesCore_BlockEnvelopeDispersionBuildInd_cpp_export(SEXP build_outSEXP, SEXP centering_outSEXP, SEXP ySEXP, SEXP xSEXP, SEXP blockSEXP, SEXP offsetSEXP, SEXP wtSEXP, SEXP shapeSEXP, SEXP rateSEXP, SEXP max_disp_percSEXP, SEXP disp_lowerSEXP, SEXP disp_upperSEXP, SEXP RSS_MLSEXP, SEXP use_parallelSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type build_out(build_outSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type centering_out(centering_outSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type block(blockSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
+    Rcpp::traits::input_parameter< double >::type rate(rateSEXP);
+    Rcpp::traits::input_parameter< double >::type max_disp_perc(max_disp_percSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_lower(disp_lowerSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<double> >::type disp_upper(disp_upperSEXP);
+    Rcpp::traits::input_parameter< double >::type RSS_ML(RSS_MLSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_parallel(use_parallelSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(BlockEnvelopeDispersionBuildInd_cpp_export(build_out, centering_out, y, x, block, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, RSS_ML, use_parallel, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
+// BlockEnvelopeSimInd_cpp_export
+Rcpp::List BlockEnvelopeSimInd_cpp_export(const Rcpp::List& build_out, int n, bool progbar, bool verbose);
+RcppExport SEXP _lmebayesCore_BlockEnvelopeSimInd_cpp_export(SEXP build_outSEXP, SEXP nSEXP, SEXP progbarSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type build_out(build_outSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< bool >::type progbar(progbarSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(BlockEnvelopeSimInd_cpp_export(build_out, n, progbar, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rIndepNormalGammaRegBlockInd_cpp_export
+Rcpp::List rIndepNormalGammaRegBlockInd_cpp_export(int n, const Rcpp::NumericVector& y, const Rcpp::NumericMatrix& x, SEXP block, SEXP prior_list, SEXP prior_lists, const Rcpp::NumericVector& offset, const Rcpp::NumericVector& wt, int p_re, int n_rss_iter, int Gridtype, int n_envopt, double RSS_ML, bool use_parallel, bool use_opencl, bool progbar, bool verbose, const Rcpp::CharacterVector& group_levels, const Rcpp::CharacterVector& re_names);
+RcppExport SEXP _lmebayesCore_rIndepNormalGammaRegBlockInd_cpp_export(SEXP nSEXP, SEXP ySEXP, SEXP xSEXP, SEXP blockSEXP, SEXP prior_listSEXP, SEXP prior_listsSEXP, SEXP offsetSEXP, SEXP wtSEXP, SEXP p_reSEXP, SEXP n_rss_iterSEXP, SEXP GridtypeSEXP, SEXP n_envoptSEXP, SEXP RSS_MLSEXP, SEXP use_parallelSEXP, SEXP use_openclSEXP, SEXP progbarSEXP, SEXP verboseSEXP, SEXP group_levelsSEXP, SEXP re_namesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type block(blockSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_list(prior_listSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type prior_lists(prior_listsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< int >::type p_re(p_reSEXP);
+    Rcpp::traits::input_parameter< int >::type n_rss_iter(n_rss_iterSEXP);
+    Rcpp::traits::input_parameter< int >::type Gridtype(GridtypeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_envopt(n_envoptSEXP);
+    Rcpp::traits::input_parameter< double >::type RSS_ML(RSS_MLSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_parallel(use_parallelSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_opencl(use_openclSEXP);
+    Rcpp::traits::input_parameter< bool >::type progbar(progbarSEXP);
+    Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type group_levels(group_levelsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::CharacterVector& >::type re_names(re_namesSEXP);
+    rcpp_result_gen = Rcpp::wrap(rIndepNormalGammaRegBlockInd_cpp_export(n, y, x, block, prior_list, prior_lists, offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, progbar, verbose, group_levels, re_names));
+    return rcpp_result_gen;
+END_RCPP
+}
 // two_block_groups_prior_mean_cpp_export
 Rcpp::NumericMatrix two_block_groups_prior_mean_cpp_export(const Rcpp::List& spec, const Rcpp::List& fixef, int i);
 RcppExport SEXP _lmebayesCore_two_block_groups_prior_mean_cpp_export(SEXP specSEXP, SEXP fixefSEXP, SEXP iSEXP) {
@@ -388,6 +596,15 @@ static const R_CallMethodDef CallEntries[] = {
     {"_lmebayesCore_two_block_block1_all_chains_v2_internal_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_block1_all_chains_v2_internal_cpp_export, 18},
     {"_lmebayesCore_two_block_block1_all_chains_v2_internal_loop_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_block1_all_chains_v2_internal_loop_cpp_export, 21},
     {"_lmebayesCore_two_block_block1_all_chains_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_block1_all_chains_cpp_export, 21},
+    {"_lmebayesCore_two_block_block2_one_chain_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_block2_one_chain_cpp_export, 9},
+    {"_lmebayesCore_BlockEnvelopeCentering_cpp_export", (DL_FUNC) &_lmebayesCore_BlockEnvelopeCentering_cpp_export, 15},
+    {"_lmebayesCore_BlockEnvelopeBuild_cpp_export", (DL_FUNC) &_lmebayesCore_BlockEnvelopeBuild_cpp_export, 18},
+    {"_lmebayesCore_BlockEnvelopeDispersionBuild_cpp_export", (DL_FUNC) &_lmebayesCore_BlockEnvelopeDispersionBuild_cpp_export, 15},
+    {"_lmebayesCore_BlockEnvelopeSim_cpp_export", (DL_FUNC) &_lmebayesCore_BlockEnvelopeSim_cpp_export, 4},
+    {"_lmebayesCore_rIndepNormalGammaRegBlock_cpp_export", (DL_FUNC) &_lmebayesCore_rIndepNormalGammaRegBlock_cpp_export, 19},
+    {"_lmebayesCore_BlockEnvelopeDispersionBuildInd_cpp_export", (DL_FUNC) &_lmebayesCore_BlockEnvelopeDispersionBuildInd_cpp_export, 15},
+    {"_lmebayesCore_BlockEnvelopeSimInd_cpp_export", (DL_FUNC) &_lmebayesCore_BlockEnvelopeSimInd_cpp_export, 4},
+    {"_lmebayesCore_rIndepNormalGammaRegBlockInd_cpp_export", (DL_FUNC) &_lmebayesCore_rIndepNormalGammaRegBlockInd_cpp_export, 19},
     {"_lmebayesCore_two_block_groups_prior_mean_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_groups_prior_mean_cpp_export, 3},
     {"_lmebayesCore_two_block_groups_draw_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_groups_draw_cpp_export, 2},
     {"_lmebayesCore_two_block_groups_place_cpp_export", (DL_FUNC) &_lmebayesCore_two_block_groups_place_cpp_export, 2},

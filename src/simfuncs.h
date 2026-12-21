@@ -587,7 +587,7 @@ Rcpp::NumericVector two_block_align_b_to_xhyper_cpp(
     Rcpp::CharacterVector group_levels
 );
 
-/// Block~2 one-chain update (twoBlockGibbs.cpp): native align + rglmb per RE.
+/// Block~2 one-chain update (twoBlockGibbs.cpp): native align + kernel draw per RE.
 Rcpp::List two_block_block2_one_chain_cpp_export(
     const Rcpp::NumericMatrix& b_i,
     const Rcpp::List& fixef_rows,

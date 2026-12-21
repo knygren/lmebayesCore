@@ -3,6 +3,7 @@
 
 #include "RcppArmadillo.h"
 #include "simfuncs.h"
+#include "Envelopefuncs_group.h"
 
 using namespace glmbayes::sim;
 
@@ -244,6 +245,223 @@ void two_block_block1_all_chains_cpp_export(
     block1_prior, family, ptypes, f2, f3, f2_gauss, f3_gauss,
     use_cpp_tau2_row, use_cpp_b_slice, use_cpp_iters_ranef_add,
     show_bar, progbar_prefix, progbar_finish_newline
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List two_block_block2_one_chain_cpp_export(
+    const Rcpp::NumericMatrix& b_i,
+    const Rcpp::List& fixef_rows,
+    const Rcpp::NumericVector& tau2_i,
+    const Rcpp::NumericVector& iters_i,
+    const Rcpp::List& x_hyper,
+    const Rcpp::CharacterVector& group_levels,
+    const Rcpp::List& pfamily_list,
+    const Rcpp::CharacterVector& ptypes,
+    const Rcpp::CharacterVector& re_names
+) {
+  return glmbayes::sim::two_block_block2_one_chain_cpp_export(
+    b_i, fixef_rows, tau2_i, iters_i, x_hyper, group_levels,
+    pfamily_list, ptypes, re_names
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List BlockEnvelopeCentering_cpp_export(
+    const Rcpp::NumericVector& y,
+    const Rcpp::NumericMatrix& x,
+    SEXP block,
+    SEXP prior_list,
+    SEXP prior_lists,
+    const Rcpp::NumericVector& offset,
+    const Rcpp::NumericVector& wt,
+    double shape,
+    double rate,
+    double max_disp_perc,
+    Rcpp::Nullable<double> disp_lower,
+    Rcpp::Nullable<double> disp_upper,
+    int p_re = -1,
+    int n_rss_iter = 10,
+    bool verbose = false
+) {
+  return glmbayes::env::group::BlockEnvelopeCentering(
+    y, x, block, prior_list, prior_lists,
+    offset, wt, shape, rate, max_disp_perc,
+    disp_lower, disp_upper, p_re, n_rss_iter, verbose
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List BlockEnvelopeBuild_cpp_export(
+    const Rcpp::List& centering_out,
+    const Rcpp::NumericVector& y,
+    const Rcpp::NumericMatrix& x,
+    SEXP block,
+    SEXP prior_list,
+    SEXP prior_lists,
+    const Rcpp::NumericVector& offset,
+    const Rcpp::NumericVector& wt,
+    double max_disp_perc,
+    Rcpp::Nullable<double> disp_lower,
+    Rcpp::Nullable<double> disp_upper,
+    int n = 1,
+    int Gridtype = 3,
+    int n_envopt = -1,
+    double RSS_ML = NA_REAL,
+    bool use_parallel = true,
+    bool use_opencl = false,
+    bool verbose = false
+) {
+  Rcpp::Nullable<int> n_envopt_nullable(
+    n_envopt < 0 ? R_NilValue : Rcpp::wrap(n_envopt)
+  );
+  return glmbayes::env::group::BlockEnvelopeBuild(
+    centering_out, y, x, block, prior_list, prior_lists,
+    offset, wt, max_disp_perc, disp_lower, disp_upper,
+    n, Gridtype, n_envopt_nullable, RSS_ML,
+    use_parallel, use_opencl, verbose
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List BlockEnvelopeDispersionBuild_cpp_export(
+    const Rcpp::List& build_out,
+    const Rcpp::List& centering_out,
+    const Rcpp::NumericVector& y,
+    const Rcpp::NumericMatrix& x,
+    SEXP block,
+    const Rcpp::NumericVector& offset,
+    const Rcpp::NumericVector& wt,
+    double shape,
+    double rate,
+    double max_disp_perc,
+    Rcpp::Nullable<double> disp_lower,
+    Rcpp::Nullable<double> disp_upper,
+    double RSS_ML = NA_REAL,
+    bool use_parallel = true,
+    bool verbose = false
+) {
+  return glmbayes::env::group::BlockEnvelopeDispersionBuild(
+    build_out, centering_out, y, x, block,
+    offset, wt, shape, rate, max_disp_perc,
+    disp_lower, disp_upper, RSS_ML,
+    use_parallel, verbose
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List BlockEnvelopeSim_cpp_export(
+    const Rcpp::List& build_out,
+    int n = 1,
+    bool progbar = false,
+    bool verbose = false
+) {
+  return glmbayes::env::group::BlockEnvelopeSim(
+    build_out, n, progbar, verbose
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List rIndepNormalGammaRegBlock_cpp_export(
+    int n,
+    const Rcpp::NumericVector& y,
+    const Rcpp::NumericMatrix& x,
+    SEXP block,
+    SEXP prior_list,
+    SEXP prior_lists,
+    const Rcpp::NumericVector& offset,
+    const Rcpp::NumericVector& wt,
+    int p_re,
+    int n_rss_iter,
+    int Gridtype,
+    int n_envopt,
+    double RSS_ML,
+    bool use_parallel,
+    bool use_opencl,
+    bool progbar,
+    bool verbose,
+    const Rcpp::CharacterVector& group_levels,
+    const Rcpp::CharacterVector& re_names
+) {
+  Rcpp::Nullable<int> n_envopt_nullable(
+    n_envopt < 0 ? R_NilValue : Rcpp::wrap(n_envopt)
+  );
+  return glmbayes::env::group::rIndepNormalGammaRegBlock(
+    n, y, x, block, prior_list, prior_lists,
+    offset, wt, p_re, n_rss_iter, Gridtype, n_envopt_nullable,
+    RSS_ML, use_parallel, use_opencl, progbar, verbose,
+    group_levels, re_names
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List BlockEnvelopeDispersionBuildInd_cpp_export(
+    const Rcpp::List& build_out,
+    const Rcpp::List& centering_out,
+    const Rcpp::NumericVector& y,
+    const Rcpp::NumericMatrix& x,
+    SEXP block,
+    const Rcpp::NumericVector& offset,
+    const Rcpp::NumericVector& wt,
+    double shape,
+    double rate,
+    double max_disp_perc,
+    Rcpp::Nullable<double> disp_lower,
+    Rcpp::Nullable<double> disp_upper,
+    double RSS_ML = NA_REAL,
+    bool use_parallel = true,
+    bool verbose = false
+) {
+  return glmbayes::env::group::BlockEnvelopeDispersionBuildInd(
+    build_out, centering_out, y, x, block,
+    offset, wt, shape, rate, max_disp_perc,
+    disp_lower, disp_upper, RSS_ML,
+    use_parallel, verbose
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List BlockEnvelopeSimInd_cpp_export(
+    const Rcpp::List& build_out,
+    int n = 1,
+    bool progbar = false,
+    bool verbose = false
+) {
+  return glmbayes::env::group::BlockEnvelopeSimInd(
+    build_out, n, progbar, verbose
+  );
+}
+
+// [[Rcpp::export]]
+Rcpp::List rIndepNormalGammaRegBlockInd_cpp_export(
+    int n,
+    const Rcpp::NumericVector& y,
+    const Rcpp::NumericMatrix& x,
+    SEXP block,
+    SEXP prior_list,
+    SEXP prior_lists,
+    const Rcpp::NumericVector& offset,
+    const Rcpp::NumericVector& wt,
+    int p_re,
+    int n_rss_iter,
+    int Gridtype,
+    int n_envopt,
+    double RSS_ML,
+    bool use_parallel,
+    bool use_opencl,
+    bool progbar,
+    bool verbose,
+    const Rcpp::CharacterVector& group_levels,
+    const Rcpp::CharacterVector& re_names
+) {
+  Rcpp::Nullable<int> n_envopt_nullable(
+    n_envopt < 0 ? R_NilValue : Rcpp::wrap(n_envopt)
+  );
+  return glmbayes::env::group::rIndepNormalGammaRegBlockInd(
+    n, y, x, block, prior_list, prior_lists,
+    offset, wt, p_re, n_rss_iter, Gridtype, n_envopt_nullable,
+    RSS_ML, use_parallel, use_opencl, progbar, verbose,
+    group_levels, re_names
   );
 }
 

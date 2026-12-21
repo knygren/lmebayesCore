@@ -252,7 +252,7 @@
     b_i, fixef_rows, tau2_i, iters_i, x_hyper, group_levels,
     pfamily_list, ptypes, re_names
 ) {
-  glmbayesCore:::two_block_population_one_chain_cpp_export(
+  .Call(`_lmebayesCore_two_block_block2_one_chain_cpp_export`,
     b_i, fixef_rows, tau2_i, iters_i, x_hyper, group_levels,
     pfamily_list, ptypes, re_names
   )
@@ -266,7 +266,7 @@
     disp_lower = NULL, disp_upper = NULL,
     p_re = -1L, n_rss_iter = 10L, verbose = FALSE
 ) {
-  glmbayesCore:::BlockEnvelopeCentering_cpp_export(
+  .Call(`_lmebayesCore_BlockEnvelopeCentering_cpp_export`,
     y, x, block, prior_list, prior_lists,
     offset, wt, shape, rate, max_disp_perc,
     disp_lower, disp_upper, p_re, n_rss_iter, verbose)
@@ -282,7 +282,7 @@
     RSS_ML = NA_real_,
     use_parallel = TRUE, use_opencl = FALSE, verbose = FALSE
 ) {
-  glmbayesCore:::BlockEnvelopeBuild_cpp_export(
+  .Call(`_lmebayesCore_BlockEnvelopeBuild_cpp_export`,
     centering_out, y, x, block, prior_list, prior_lists,
     offset, wt, max_disp_perc, disp_lower, disp_upper,
     n, Gridtype, n_envopt, RSS_ML,
@@ -308,7 +308,7 @@
     use_parallel = TRUE,
     verbose = FALSE
 ) {
-  glmbayesCore:::BlockEnvelopeDispersionBuild_cpp_export(
+  .Call(`_lmebayesCore_BlockEnvelopeDispersionBuild_cpp_export`,
     build_out,
     centering_out,
     y,
@@ -335,7 +335,7 @@
     progbar = FALSE,
     verbose = FALSE
 ) {
-  glmbayesCore:::BlockEnvelopeSim_cpp_export(
+  .Call(`_lmebayesCore_BlockEnvelopeSim_cpp_export`,
     build_out, n, progbar, verbose)
 }
 
@@ -363,7 +363,7 @@
     group_levels = character(0),
     re_names = character(0)
 ) {
-  glmbayesCore:::rIndepNormalGammaRegBlock_cpp_export(
+  .Call(`_lmebayesCore_rIndepNormalGammaRegBlock_cpp_export`,
     n, y, x, block, prior_list, prior_lists,
     offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML,
     use_parallel, use_opencl, progbar, verbose,
@@ -395,7 +395,7 @@
     use_parallel = TRUE,
     verbose = FALSE
 ) {
-  glmbayesCore:::BlockEnvelopeDispersionBuildInd_cpp_export(
+  .Call(`_lmebayesCore_BlockEnvelopeDispersionBuildInd_cpp_export`,
     build_out,
     centering_out,
     y,
@@ -422,7 +422,7 @@
     progbar = FALSE,
     verbose = FALSE
 ) {
-  glmbayesCore:::BlockEnvelopeSimInd_cpp_export(
+  .Call(`_lmebayesCore_BlockEnvelopeSimInd_cpp_export`,
     build_out,
     n,
     progbar,
@@ -454,7 +454,7 @@
     group_levels = character(0),
     re_names = character(0)
 ) {
-  glmbayesCore:::rIndepNormalGammaRegBlockInd_cpp_export(
+  .Call(`_lmebayesCore_rIndepNormalGammaRegBlockInd_cpp_export`,
     n, y, x, block, prior_list, prior_lists,
     offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML,
     use_parallel, use_opencl, progbar, verbose,

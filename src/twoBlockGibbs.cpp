@@ -23,6 +23,7 @@
 #include "simfuncs.h"
 #include "progress_utils.h"
 #include "package_ns.h"
+#include "R_interface.h"
 
 #include <iomanip>
 
@@ -967,18 +968,10 @@ std::string two_block_sweep_only_prefix(
          std::to_string(inner_sweeps) + ": ";
 }
 
-// Block~2 Gibbs: use rglmb()$coefficients row 1 (posterior draw), not coef.mode.
-NumericVector two_block_coef_draw_from_rglmb(const Rcpp::List& fit_k) {
-  SEXP coef_sexp = fit_k["coefficients"];
-  if (Rf_isNull(coef_sexp)) {
-    Rcpp::stop("rglmb result missing coefficients.");
-  }
-  if (!Rcpp::is<Rcpp::NumericMatrix>(coef_sexp)) {
-    Rcpp::stop("rglmb coefficients must be a matrix.");
-  }
-  Rcpp::NumericMatrix coef(coef_sexp);
+// Block~2 Gibbs: one posterior draw from a coefficient matrix.
+NumericVector two_block_coef_draw_row(const Rcpp::NumericMatrix& coef) {
   if (coef.nrow() < 1) {
-    Rcpp::stop("rglmb coefficients must have at least one row.");
+    Rcpp::stop("Block 2 coefficients must have at least one row.");
   }
   Rcpp::NumericVector draw(coef.ncol());
   for (int j = 0; j < coef.ncol(); ++j) {
@@ -991,6 +984,68 @@ NumericVector two_block_coef_draw_from_rglmb(const Rcpp::List& fit_k) {
     }
   }
   return draw;
+}
+
+NumericVector two_block_coef_draw_col(const Rcpp::NumericMatrix& coef) {
+  if (coef.ncol() < 1) {
+    Rcpp::stop("Block 2 ING draw must have at least one column.");
+  }
+  Rcpp::NumericVector draw(coef.nrow());
+  for (int j = 0; j < coef.nrow(); ++j) {
+    draw[j] = coef(j, 0);
+  }
+  if (coef.hasAttribute("dimnames")) {
+    Rcpp::List dn(coef.attr("dimnames"));
+    if (!Rf_isNull(dn[0])) {
+      draw.attr("names") = dn[0];
+    }
+  }
+  return draw;
+}
+
+bool two_block_pl_has(const Rcpp::List& pl, const char* name) {
+  if (!pl.containsElementNamed(name)) {
+    return false;
+  }
+  return !Rf_isNull(pl[name]);
+}
+
+void two_block_block2_mu_P(
+    const Rcpp::List& pl,
+    int p,
+    Rcpp::NumericVector& mu,
+    Rcpp::NumericMatrix& P
+) {
+  if (!two_block_pl_has(pl, "mu")) {
+    Rcpp::stop("Block 2 prior_list must contain 'mu'.");
+  }
+  mu = Rcpp::as<Rcpp::NumericVector>(pl["mu"]);
+  if (mu.size() != p) {
+    Rcpp::stop("Block 2 prior_list$mu must have length ncol(x) = %d.", p);
+  }
+  if (two_block_pl_has(pl, "P")) {
+    P = Rcpp::as<Rcpp::NumericMatrix>(pl["P"]);
+  } else if (two_block_pl_has(pl, "Sigma")) {
+    Rcpp::NumericMatrix S = Rcpp::as<Rcpp::NumericMatrix>(pl["Sigma"]);
+    if (S.nrow() != p || S.ncol() != p) {
+      Rcpp::stop("Block 2 prior_list$Sigma must be %d x %d.", p, p);
+    }
+    arma::mat S2(S.begin(), p, p, false);
+    arma::mat Pinv = arma::inv_sympd(S2);
+    P = Rcpp::NumericMatrix(Rcpp::wrap(0.5 * (Pinv + Pinv.t())));
+  } else {
+    Rcpp::stop("Block 2 prior_list must contain 'P' or 'Sigma'.");
+  }
+  if (P.nrow() != p || P.ncol() != p) {
+    Rcpp::stop("Block 2 prior precision must be %d x %d.", p, p);
+  }
+}
+
+Rcpp::List two_block_gaussian_famfunc() {
+  Rcpp::Function glmbfamfunc = glmbayes_R::r_glmbfamfunc();
+  Rcpp::Environment stats = Rcpp::Environment::namespace_env("stats");
+  Rcpp::Function gaussian = stats["gaussian"];
+  return glmbfamfunc(gaussian());
 }
 
 namespace {
@@ -1156,28 +1211,7 @@ Rcpp::NumericVector two_block_align_b_to_xhyper_cpp(
   return out;
 }
 
-// Lazy stats::gaussian() for rglmb Block~2 calls (matches R batch driver).
-Rcpp::List two_block_gaussian_family_r() {
-  Rcpp::Environment stats = Rcpp::Environment::namespace_env("stats");
-  Rcpp::Function gaussian = stats["gaussian"];
-  return Rcpp::as<Rcpp::List>(gaussian());
-}
-
-// .two_block_rglmb_iter_count() — envelope candidates from one rglmb draw.
-int two_block_rglmb_iter_count_r(const Rcpp::List& fit_k) {
-  if (!fit_k.containsElementNamed("iters") || Rf_isNull(fit_k["iters"])) {
-    return 1;
-  }
-  SEXP it = fit_k["iters"];
-  if (Rcpp::is<Rcpp::NumericMatrix>(it)) {
-    Rcpp::NumericMatrix M(it);
-    return static_cast<int>(M(0, 0));
-  }
-  Rcpp::NumericVector v(it);
-  return static_cast<int>(v[0]);
-}
-
-// Block~2 via rglmb(..., pfamily = pf) — same path as .two_block_block2_one_chain.
+// Block~2 via the shared glmbayesCore kernels (rNormalReg / rIndepNormalGammaReg).
 Rcpp::NumericVector two_block_block2_rglmb_gamma(
     const Rcpp::NumericMatrix& b_i,
     int col_j,
@@ -1188,9 +1222,6 @@ Rcpp::NumericVector two_block_block2_rglmb_gamma(
     double& tau2_j,
     double& iters_add
 ) {
-  Rcpp::Environment pkg = Rcpp::Environment::namespace_env(GLMBAYES_R_NS);
-  Rcpp::Function rglmb = pkg["rglmb"];
-
   const int J = group_levels.size();
   Rcpp::NumericVector b_col(J);
   for (int g = 0; g < J; ++g) {
@@ -1202,26 +1233,66 @@ Rcpp::NumericVector two_block_block2_rglmb_gamma(
     b_col, X_j, group_levels
   );
 
-  Rcpp::List fit_k = rglmb(
-    Rcpp::Named("n") = 1,
-    Rcpp::Named("y") = y_j,
-    Rcpp::Named("x") = X_j,
-    Rcpp::Named("family") = two_block_gaussian_family_r(),
-    Rcpp::Named("pfamily") = pfamily_j,
-    Rcpp::Named("verbose") = false,
-    Rcpp::Named("use_parallel") = false
-  );
+  if (!pfamily_j.containsElementNamed("prior_list") ||
+      Rf_isNull(pfamily_j["prior_list"])) {
+    Rcpp::stop("Block 2 pfamily must contain 'prior_list'.");
+  }
+  Rcpp::List pl(pfamily_j["prior_list"]);
+  Rcpp::NumericVector mu;
+  Rcpp::NumericMatrix P;
+  two_block_block2_mu_P(pl, X_j.ncol(), mu, P);
 
-  if (is_ing) {
-    Rcpp::NumericVector disp_j =
-      Rcpp::as<Rcpp::NumericVector>(fit_k["dispersion"]);
-    tau2_j = disp_j[0];
-    iters_add = static_cast<double>(two_block_rglmb_iter_count_r(fit_k));
-  } else {
+  Rcpp::NumericVector offset_j(X_j.nrow(), 0.0);
+  Rcpp::NumericVector wt_j(X_j.nrow(), 1.0);
+
+  if (!is_ing) {
+    if (!two_block_pl_has(pl, "dispersion")) {
+      Rcpp::stop(
+        "For gaussian() Block 2, dNormal() requires an explicit dispersion."
+      );
+    }
+    const double dispersion = Rcpp::as<Rcpp::NumericVector>(pl["dispersion"])[0];
+    Rcpp::List fam = two_block_gaussian_famfunc();
+    Rcpp::Function f2 = fam["f2"];
+    Rcpp::Function f3 = fam["f3"];
+    Rcpp::List out_j = lmecore::rNormalReg(
+      1, y_j, X_j, mu, P, offset_j, wt_j, dispersion, f2, f3, mu,
+      "gaussian", "identity", 2
+    );
     iters_add = 1.0;
+    return two_block_coef_draw_row(
+      Rcpp::as<Rcpp::NumericMatrix>(out_j["coefficients"])
+    );
   }
 
-  return two_block_coef_draw_from_rglmb(fit_k);
+  if (!two_block_pl_has(pl, "shape") || !two_block_pl_has(pl, "rate")) {
+    Rcpp::stop(
+      "dIndependent_Normal_Gamma Block 2 requires 'shape' and 'rate'."
+    );
+  }
+  const double shape = Rcpp::as<Rcpp::NumericVector>(pl["shape"])[0];
+  const double rate = Rcpp::as<Rcpp::NumericVector>(pl["rate"])[0];
+  double max_disp_perc = 0.99;
+  if (two_block_pl_has(pl, "max_disp_perc")) {
+    max_disp_perc = Rcpp::as<Rcpp::NumericVector>(pl["max_disp_perc"])[0];
+  }
+  SEXP disp_lower = two_block_pl_has(pl, "disp_lower") ? pl["disp_lower"] : R_NilValue;
+  SEXP disp_upper = two_block_pl_has(pl, "disp_upper") ? pl["disp_upper"] : R_NilValue;
+
+  Rcpp::List out_j = lmecore::rIndepNormalGammaReg(
+    1, y_j, X_j, mu, P, offset_j, wt_j,
+    shape, rate, max_disp_perc,
+    Rcpp::Nullable<Rcpp::NumericVector>(disp_lower),
+    Rcpp::Nullable<Rcpp::NumericVector>(disp_upper),
+    2, 1, false, false, false, false
+  );
+  Rcpp::NumericVector disp_j = Rcpp::as<Rcpp::NumericVector>(out_j["disp_out"]);
+  tau2_j = disp_j[0];
+  Rcpp::NumericVector iters_j = Rcpp::as<Rcpp::NumericVector>(out_j["iters_out"]);
+  iters_add = iters_j[0];
+  return two_block_coef_draw_col(
+    Rcpp::as<Rcpp::NumericMatrix>(out_j["out"])
+  );
 }
 
 // Port of R two_block_block2_one_chain() for one replicate chain.

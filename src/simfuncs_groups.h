@@ -28,6 +28,8 @@ namespace glmbayes {
 namespace sim {
 namespace group {
 
+Rcpp::List normalize_group_cpp(SEXP group, int l2);
+
 inline Rcpp::List rNormalGLMGroups(
     int n,
     Rcpp::NumericVector y,

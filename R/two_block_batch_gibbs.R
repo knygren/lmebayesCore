@@ -1175,33 +1175,73 @@ two_block_block2_one_chain <- function(
       group_levels = group_levels
     )
     pf  <- pfamily_list[[k]]
-
-    fit_k <- glmbayesCore::rglmb(
-      n            = 1L,
-      y            = y_k,
-      x            = X_k,
-      family       = stats::gaussian(),
-      pfamily      = pf,
-      verbose      = FALSE,
-      use_parallel = FALSE
-    )
-
-    coef_k <- fit_k$coefficients[1L, , drop = TRUE]
-    if (is.null(names(coef_k)) && !is.null(colnames(fit_k$coefficients))) {
-      names(coef_k) <- colnames(fit_k$coefficients)
+    pl <- pf$prior_list
+    mu <- as.numeric(pl$mu)
+    P <- pl$P
+    if (is.null(P)) {
+      P <- solve(pl$Sigma)
     }
+    n_w <- length(y_k)
+    offset_k <- rep(0, n_w)
+    wt_k <- rep(1, n_w)
+
+    if (ptypes[[k]] == "dIndependent_Normal_Gamma") {
+      max_disp_perc <- if (is.null(pl$max_disp_perc)) 0.99 else pl$max_disp_perc
+      out_k <- .rIndepNormalGammaReg_cpp(
+        n = 1L,
+        y = y_k,
+        x = X_k,
+        mu = mu,
+        P = P,
+        offset = offset_k,
+        wt = wt_k,
+        shape = pl$shape,
+        rate = pl$rate,
+        max_disp_perc = max_disp_perc,
+        disp_lower = pl$disp_lower,
+        disp_upper = pl$disp_upper,
+        Gridtype = 2L,
+        n_envopt = 1L,
+        use_parallel = FALSE,
+        use_opencl = FALSE,
+        verbose = FALSE,
+        progbar = FALSE
+      )
+      coef_k <- as.numeric(out_k$out[, 1L])
+      if (!is.null(rownames(out_k$out))) {
+        names(coef_k) <- rownames(out_k$out)
+      }
+      tau2_out[i, k] <- out_k$disp_out[1L]
+      iters_out[i, k] <- iters_out[i, k] + as.numeric(out_k$iters_out[1L])
+    } else {
+      fam <- glmbayesCore::glmbfamfunc(stats::gaussian())
+      out_k <- .rNormalReg_cpp(
+        n = 1L,
+        y = y_k,
+        x = X_k,
+        mu = mu,
+        P = P,
+        offset = offset_k,
+        wt = wt_k,
+        dispersion = pl$dispersion,
+        f2 = fam$f2,
+        f3 = fam$f3,
+        start = mu,
+        family = "gaussian",
+        link = "identity",
+        Gridtype = 2L
+      )
+      coef_k <- as.numeric(out_k$coefficients[1L, ])
+      if (is.null(names(coef_k)) && !is.null(colnames(out_k$coefficients))) {
+        names(coef_k) <- colnames(out_k$coefficients)
+      }
+      iters_out[i, k] <- iters_out[i, k] + 1L
+    }
+
     if (!is.null(names(coef_k))) {
       fixef_out[[k]][i, names(coef_k)] <- coef_k
     } else {
       fixef_out[[k]][i, ] <- coef_k
-    }
-
-    if (ptypes[[k]] == "dIndependent_Normal_Gamma") {
-      tau2_out[i, k] <- fit_k$dispersion[1L]
-      it_k <- .two_block_rglmb_iter_count(fit_k)
-      iters_out[i, k] <- iters_out[i, k] + it_k
-    } else {
-      iters_out[i, k] <- iters_out[i, k] + 1L
     }
   }
 

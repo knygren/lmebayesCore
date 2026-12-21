@@ -37,6 +37,42 @@ two_block_block1_all_chains_cpp_export <- function(n, fixef, tau2, b, iters_rane
     invisible(.Call(`_lmebayesCore_two_block_block1_all_chains_cpp_export`, n, fixef, tau2, b, iters_ranef, re_names, group_levels, design, block1_prior, family, ptypes, f2, f3, f2_gauss, f3_gauss, use_cpp_tau2_row, use_cpp_b_slice, use_cpp_iters_ranef_add, show_bar, progbar_prefix, progbar_finish_newline))
 }
 
+two_block_block2_one_chain_cpp_export <- function(b_i, fixef_rows, tau2_i, iters_i, x_hyper, group_levels, pfamily_list, ptypes, re_names) {
+    .Call(`_lmebayesCore_two_block_block2_one_chain_cpp_export`, b_i, fixef_rows, tau2_i, iters_i, x_hyper, group_levels, pfamily_list, ptypes, re_names)
+}
+
+BlockEnvelopeCentering_cpp_export <- function(y, x, block, prior_list, prior_lists, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, p_re = -1L, n_rss_iter = 10L, verbose = FALSE) {
+    .Call(`_lmebayesCore_BlockEnvelopeCentering_cpp_export`, y, x, block, prior_list, prior_lists, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, p_re, n_rss_iter, verbose)
+}
+
+BlockEnvelopeBuild_cpp_export <- function(centering_out, y, x, block, prior_list, prior_lists, offset, wt, max_disp_perc, disp_lower, disp_upper, n = 1L, Gridtype = 3L, n_envopt = -1L, RSS_ML = NA_real_, use_parallel = TRUE, use_opencl = FALSE, verbose = FALSE) {
+    .Call(`_lmebayesCore_BlockEnvelopeBuild_cpp_export`, centering_out, y, x, block, prior_list, prior_lists, offset, wt, max_disp_perc, disp_lower, disp_upper, n, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, verbose)
+}
+
+BlockEnvelopeDispersionBuild_cpp_export <- function(build_out, centering_out, y, x, block, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, RSS_ML = NA_real_, use_parallel = TRUE, verbose = FALSE) {
+    .Call(`_lmebayesCore_BlockEnvelopeDispersionBuild_cpp_export`, build_out, centering_out, y, x, block, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, RSS_ML, use_parallel, verbose)
+}
+
+BlockEnvelopeSim_cpp_export <- function(build_out, n = 1L, progbar = FALSE, verbose = FALSE) {
+    .Call(`_lmebayesCore_BlockEnvelopeSim_cpp_export`, build_out, n, progbar, verbose)
+}
+
+rIndepNormalGammaRegBlock_cpp_export <- function(n, y, x, block, prior_list, prior_lists, offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, progbar, verbose, group_levels, re_names) {
+    .Call(`_lmebayesCore_rIndepNormalGammaRegBlock_cpp_export`, n, y, x, block, prior_list, prior_lists, offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, progbar, verbose, group_levels, re_names)
+}
+
+BlockEnvelopeDispersionBuildInd_cpp_export <- function(build_out, centering_out, y, x, block, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, RSS_ML = NA_real_, use_parallel = TRUE, verbose = FALSE) {
+    .Call(`_lmebayesCore_BlockEnvelopeDispersionBuildInd_cpp_export`, build_out, centering_out, y, x, block, offset, wt, shape, rate, max_disp_perc, disp_lower, disp_upper, RSS_ML, use_parallel, verbose)
+}
+
+BlockEnvelopeSimInd_cpp_export <- function(build_out, n = 1L, progbar = FALSE, verbose = FALSE) {
+    .Call(`_lmebayesCore_BlockEnvelopeSimInd_cpp_export`, build_out, n, progbar, verbose)
+}
+
+rIndepNormalGammaRegBlockInd_cpp_export <- function(n, y, x, block, prior_list, prior_lists, offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, progbar, verbose, group_levels, re_names) {
+    .Call(`_lmebayesCore_rIndepNormalGammaRegBlockInd_cpp_export`, n, y, x, block, prior_list, prior_lists, offset, wt, p_re, n_rss_iter, Gridtype, n_envopt, RSS_ML, use_parallel, use_opencl, progbar, verbose, group_levels, re_names)
+}
+
 two_block_groups_prior_mean_cpp_export <- function(spec, fixef, i) {
     .Call(`_lmebayesCore_two_block_groups_prior_mean_cpp_export`, spec, fixef, i)
 }
